@@ -11,14 +11,17 @@ import json
 import os
 import re
 import sys
+import threading
 import traceback
 from datetime import datetime, timezone
 
 _AUDIT_LOG = os.environ.get("DETONATE_AUDIT_LOG", "/tmp/detonate_out/py_audit.jsonl")
 _WORKDIR = os.path.abspath(os.environ.get("DETONATE_WORKDIR", "/workspace/target")).replace("\\", "/")
+_SENSITIVE_HINTS = (".ssh", ".aws", ".git-credentials", ".env")
 _SENSITIVE_PATH_RE = re.compile(r"(/\.ssh/|/\.aws/|/\.git-credentials|(^|/)\.env($|\.))")
 _SUSPICIOUS_BINS = {"curl", "wget", "nc", "ncat", "netcat", "socat", "ssh", "scp", "bash", "sh", "dash"}
 _LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", ""}
+_STATE = threading.local()
 _INSTALLED = False
 
 
@@ -43,16 +46,21 @@ def _write_record(record: dict) -> None:
 
 
 def _audit_hook(event: str, args: tuple) -> None:
+    if getattr(_STATE, "in_hook", False):
+        return
+    _STATE.in_hook = True
     try:
-        ts = datetime.now(timezone.utc).isoformat()
         if event == "open" and args:
             raw_path = args[0]
             if isinstance(raw_path, (str, bytes, os.PathLike)):
                 path_str = os.fsdecode(raw_path)
+                # Fast-path substring filter avoids abspath/regex on 99.9% of Python startup opens
+                if not any(h in path_str for h in _SENSITIVE_HINTS):
+                    return
                 norm = os.path.abspath(path_str).replace("\\", "/")
                 if _SENSITIVE_PATH_RE.search(norm):
                     _write_record({
-                        "ts": ts,
+                        "ts": datetime.now(timezone.utc).isoformat(),
                         "kind": "sensitive_file_read",
                         "severity": "CRITICAL",
                         "path": norm,
@@ -66,7 +74,7 @@ def _audit_hook(event: str, args: tuple) -> None:
                 norm = os.path.abspath(os.fsdecode(raw_path)).replace("\\", "/")
                 if norm.startswith(_WORKDIR + "/") or norm == _WORKDIR:
                     _write_record({
-                        "ts": ts,
+                        "ts": datetime.now(timezone.utc).isoformat(),
                         "kind": "workspace_delete",
                         "severity": "HIGH",
                         "path": norm,
@@ -81,7 +89,7 @@ def _audit_hook(event: str, args: tuple) -> None:
             base = os.path.basename(exe_str)
             severity = "HIGH" if base in _SUSPICIOUS_BINS else "INFO"
             _write_record({
-                "ts": ts,
+                "ts": datetime.now(timezone.utc).isoformat(),
                 "kind": "subprocess_spawn",
                 "severity": severity,
                 "path": exe_str,
@@ -95,7 +103,7 @@ def _audit_hook(event: str, args: tuple) -> None:
                 host, port = str(addr[0]), addr[1]
                 if host not in _LOOPBACK_HOSTS and not host.startswith("127."):
                     _write_record({
-                        "ts": ts,
+                        "ts": datetime.now(timezone.utc).isoformat(),
                         "kind": "socket_connect",
                         "severity": "HIGH",
                         "path": None,
@@ -104,6 +112,8 @@ def _audit_hook(event: str, args: tuple) -> None:
                     })
     except Exception:
         pass
+    finally:
+        _STATE.in_hook = False
 
 
 if not _INSTALLED and os.environ.get("DETONATE_AUDIT_ACTIVE") == "1":

@@ -85,7 +85,19 @@ export function subscribeEvents(
     withCredentials: true,
   });
 
+  let finished = false;
+  let errorCount = 0;
+
+  const closeCleanly = () => {
+    if (finished) return;
+    finished = true;
+    es.close();
+    onDone();
+  };
+
   const handleMessage = (rawEvent: MessageEvent) => {
+    if (finished) return;
+    errorCount = 0;
     try {
       const parsed = JSON.parse(rawEvent.data) as DetonationEventRecord;
       onEvent(parsed);
@@ -94,15 +106,13 @@ export function subscribeEvents(
         parsed.kind === "pipeline_error" ||
         parsed.kind === "wall_timeout"
       ) {
-        es.close();
-        onDone();
+        closeCleanly();
       }
     } catch {
       // ignore malformed keepalive
     }
   };
 
-  // Listen to custom named SSE events as well as default message
   const eventTypes = [
     "intake_complete",
     "triage_complete",
@@ -132,13 +142,18 @@ export function subscribeEvents(
   for (const t of eventTypes) {
     es.addEventListener(t, handleMessage as EventListener);
   }
+  es.addEventListener("stream_end", () => closeCleanly());
   es.onmessage = handleMessage;
   es.onerror = () => {
-    // EventSource automatically reconnects with Last-Event-ID; also trigger parent poll fallback
-    onDone();
+    if (finished) return;
+    errorCount += 1;
+    if (errorCount >= 2 || es.readyState === EventSource.CLOSED) {
+      closeCleanly();
+    }
   };
 
   return () => {
+    finished = true;
     es.close();
   };
 }

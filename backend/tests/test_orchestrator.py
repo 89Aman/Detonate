@@ -130,13 +130,58 @@ async def test_orchestrator_happy_path_and_pypi_fallback(tmp_path: Path):
         assert row["verdict"] == "NO_MALICIOUS_BEHAVIOR_OBSERVED"
         assert row["rewind"]["restore_ms"] == 650
 
-        # Verify policy switched locked -> pypi_fallback -> locked
+        # Fast path skips redundant initial "locked" POST; only pypi_fallback -> locked runs
         policy_calls = [call.args[1] for call in sprites.set_network_policy.call_args_list]
-        assert policy_calls == ["locked", "pypi_fallback", "locked"]
+        assert policy_calls == ["pypi_fallback", "locked"]
         # Zero GitHub write calls during detonation
         github.post_pr_comment.assert_not_called()
     finally:
         await db.close()
+
+
+async def test_concurrent_append_event_burst_is_strictly_monotonic(tmp_path: Path):
+    settings = _settings(tmp_path)
+    db = Database(settings.sqlite_path)
+    await db.connect()
+    try:
+        await db.create_detonation(
+            detonation_id="det_burst",
+            owner="owner",
+            target_url="https://github.com/octo/demo/pull/1",
+            repo_owner="octo",
+            repo_name="demo",
+            pr_number=1,
+            allow_pypi_fallback=False,
+        )
+        results = await asyncio.gather(
+            *(
+                db.append_event(
+                    "det_burst",
+                    phase="detonating",
+                    severity="HIGH",
+                    kind="sinkhole_egress_attempt",
+                    summary=f"event-{i}",
+                )
+                for i in range(10)
+            )
+        )
+        seqs = sorted(r["seq"] for r in results)
+        assert seqs == list(range(1, 11))
+        stored = await db.list_events("det_burst")
+        assert [e["seq"] for e in stored] == list(range(1, 11))
+    finally:
+        await db.close()
+
+
+async def test_sprites_client_adapter_calls_aclose(tmp_path: Path):
+    from app.sprites.client import SpritesClientAdapter
+
+    adapter = SpritesClientAdapter(_settings(tmp_path))
+    mock_sdk = AsyncMock()
+    adapter._client = mock_sdk
+    await adapter.close()
+    mock_sdk.aclose.assert_awaited_once()
+    assert adapter._client is None
 
 
 async def test_orchestrator_forces_rewind_on_timeout_and_quarantines_if_restore_fails(tmp_path: Path):

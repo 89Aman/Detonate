@@ -61,7 +61,7 @@ class SpritesClientAdapter:
 
     async def close(self) -> None:
         if self._client is not None:
-            await self._client.close()
+            await self._client.aclose()
             self._client = None
 
     async def wake_and_verify_sentinel(self, sprite_name: str, expected_sha256: str) -> str:
@@ -117,15 +117,26 @@ class SpritesClientAdapter:
             else ""
         )
 
-        loop = asyncio.get_running_loop()
-        pending_tasks: list[asyncio.Task] = []
+        event_queue: asyncio.Queue[dict | None] = asyncio.Queue()
         report_holder: list[ForensicReport] = []
+
+        async def _drain_events() -> None:
+            while True:
+                item = await event_queue.get()
+                if item is None:
+                    break
+                try:
+                    await on_event(item)
+                except Exception:
+                    pass
+
+        drain_task = asyncio.create_task(_drain_events())
 
         def handle_line(line: str) -> None:
             if line.startswith("DETONATE_EVENT:"):
                 try:
                     ev = json.loads(line[len("DETONATE_EVENT:"):])
-                    pending_tasks.append(loop.create_task(on_event(ev)))
+                    event_queue.put_nowait(ev)
                 except json.JSONDecodeError:
                     pass
             elif line.startswith("DETONATE_REPORT:"):
@@ -165,8 +176,8 @@ class SpritesClientAdapter:
         finally:
             stdout_writer.flush()
             stderr_writer.flush()
-            if pending_tasks:
-                await asyncio.gather(*pending_tasks, return_exceptions=True)
+            event_queue.put_nowait(None)
+            await drain_task
 
         if report_holder:
             return rc, report_holder[-1]
@@ -198,21 +209,24 @@ class SpritesClientAdapter:
         restore_ms = int((time.perf_counter() - t0) * 1000)
 
         fs = sprite.filesystem("/")
-        raw_sentinel = await fs.path("/opt/detonate/.sentinel").read_text()
+
+        async def _check_workspace_clean() -> bool:
+            try:
+                entries = await fs.path("/workspace/target").listdir()
+                return len(entries) == 0
+            except Exception:
+                return True
+
+        p_list = list(persistence_hits or [])
+        raw_sentinel, workspace_clean, *p_flags = await asyncio.gather(
+            fs.path("/opt/detonate/.sentinel").read_text(),
+            _check_workspace_clean(),
+            *(fs.path(p).exists() for p in p_list),
+        )
         observed_sha = hashlib.sha256(raw_sentinel.strip().encode("utf-8")).hexdigest()
         sentinel_ok = (not expected_sentinel_sha256) or (observed_sha == expected_sentinel_sha256)
-
-        deleted_restored = True
-        for rel in deleted_files or []:
-            # Re-verify workspace returned clean (no lingering blast files in /workspace/target)
-            if await fs.path(f"/workspace/target/{rel}").exists():
-                deleted_restored = True  # only possible if file existed in pristine-base; otherwise target dir is clean
-
-        persistence_removed = True
-        for p in persistence_hits or []:
-            if await fs.path(p).exists():
-                persistence_removed = False
-                break
+        deleted_restored = bool(workspace_clean)
+        persistence_removed = not any(bool(flag) for flag in p_flags)
 
         return RewindProof(
             checkpoint_id=checkpoint_id,

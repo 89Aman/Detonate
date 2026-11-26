@@ -230,17 +230,17 @@ class DetonationOrchestrator:
     ) -> None:
         t_wall = time.perf_counter()
 
-        # 1. Fan-Out #1: Parallel PR metadata, raw tarball stream, and chamber wake
+        # 1. Fan-Out #1 (t=0): Wake chamber-detonate IN PARALLEL with fetching PR metadata/diff
         await self.db.update_detonation(detonation_id, state="intaking")
         t_intake = time.perf_counter()
-        pr_bundle = await self.github.get_pr_bundle(repo_owner, repo_name, pr_number)
-        tarball_bytes, _ = await asyncio.gather(
-            self.github.download_tarball_bytes(
-                repo_owner, repo_name, pr_bundle.head_sha, self.settings.max_tarball_bytes
-            ),
+        pr_bundle, _ = await asyncio.gather(
+            self.github.get_pr_bundle(repo_owner, repo_name, pr_number),
             self.sprites.wake_and_verify_sentinel(
                 self.settings.chamber_sprite_name, self.settings.pristine_sentinel_sha256
             ),
+        )
+        tarball_bytes = await self.github.download_tarball_bytes(
+            repo_owner, repo_name, pr_bundle.head_sha, self.settings.max_tarball_bytes
         )
         intake_ms = int((time.perf_counter() - t_intake) * 1000)
         await self.db.update_detonation(
@@ -272,9 +272,8 @@ class DetonationOrchestrator:
             payload={"triage_ms": triage.triage_ms, "flags": len(triage.static_flags), "prompt_injections": triage.prompt_injection_patterns},
         )
 
-        # 3. Single-Exec Detonation inside chamber-detonate (try/finally guarantees rewind)
+        # 3. Single-Exec Detonation inside chamber-detonate (pristine-base is already baked locked)
         await self.db.update_detonation(detonation_id, state="detonating")
-        await self.sprites.set_network_policy(self.settings.chamber_sprite_name, "locked")
         await self.sprites.upload_raw_tarball(self.settings.chamber_sprite_name, tarball_bytes)
 
         async def forward_harness_event(ev: dict) -> None:

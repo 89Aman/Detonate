@@ -40,7 +40,25 @@ def test_triage_rejects_shell_metacharacters_in_filenames():
     res = triage_pr(pr)
     assert any(f.kind == "unsafe_filename" for f in res.static_flags)
     assert res.plan.targeted_test_files == ["tests/test_real.py"]
+    assert res.plan.steps == ["pytest_full"]
     assert all(";" not in p for p in res.plan.targeted_test_files)
+
+
+def test_triage_includes_import_changed_modules_only_when_no_tests_changed():
+    pr = PrBundle(
+        repo_owner="octo",
+        repo_name="demo",
+        pr_number=2,
+        pr_title="module only",
+        pr_author="dev",
+        head_sha="abc123",
+        base_sha="def456",
+        html_url="https://github.com/octo/demo/pull/2",
+        files=[PrFilePatch(filename="app/exporter.py", patch="+x = 1\n")],
+    )
+    res = triage_pr(pr)
+    assert res.plan.steps == ["pytest_full", "import_changed_modules"]
+    assert res.plan.import_modules == ["app.exporter"]
 
 
 def test_triage_prioritizes_conftest_and_bounds_diff_to_6kb():

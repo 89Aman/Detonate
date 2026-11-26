@@ -25,7 +25,7 @@ class GitHubConnector:
         self.http = http_client
         self.settings = settings
         self._inbox_cache: tuple[float, list[InboxItem]] | None = None
-        self._user_cache: str | None = None
+        self._user_cache: tuple[float, str] | None = None
 
     @property
     def base_url(self) -> str:
@@ -46,10 +46,13 @@ class GitHubConnector:
             )
         return resp
 
-    async def get_user(self) -> str:
+    async def get_user(self, force_refresh: bool = False) -> str:
+        now = time.monotonic()
+        if not force_refresh and self._user_cache and (now - self._user_cache[0]) < 60.0:
+            return self._user_cache[1]
         resp = await self._request("GET", "/user")
         login = str(resp.json().get("login", ""))
-        self._user_cache = login
+        self._user_cache = (now, login)
         return login
 
     async def list_inbox(self, force_refresh: bool = False) -> list[InboxItem]:
@@ -57,7 +60,7 @@ class GitHubConnector:
         if not force_refresh and self._inbox_cache and (now - self._inbox_cache[0]) < 30.0:
             return self._inbox_cache[1]
 
-        owner_login = self._user_cache or await self.get_user()
+        owner_login = await self.get_user(force_refresh=force_refresh)
         q1 = "/search/issues?q=is:pr+is:open+review-requested:@me&sort=updated&order=desc&per_page=15"
         q2 = f"/search/issues?q=is:pr+is:open+user:{owner_login}&sort=updated&order=desc&per_page=15"
 

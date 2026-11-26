@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -95,6 +96,7 @@ class Database:
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
         self._conn: aiosqlite.Connection | None = None
+        self._write_lock = asyncio.Lock()
 
     async def connect(self) -> None:
         if self.db_path != ":memory:":
@@ -193,21 +195,22 @@ class Database:
         ts: str | None = None,
     ) -> dict[str, Any]:
         ts_val = ts or utc_now()
-        cur = await self.conn.execute(
-            "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM detonation_events WHERE detonation_id = ?",
-            (detonation_id,),
-        )
-        row = await cur.fetchone()
-        next_seq = int(row["max_seq"]) + 1
         payload_dict = payload or {}
-        await self.conn.execute(
-            """
-            INSERT INTO detonation_events (detonation_id, seq, ts, phase, severity, kind, summary, payload_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (detonation_id, next_seq, ts_val, phase, severity, kind, summary, json.dumps(payload_dict)),
-        )
-        await self.conn.commit()
+        async with self._write_lock:
+            cur = await self.conn.execute(
+                "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM detonation_events WHERE detonation_id = ?",
+                (detonation_id,),
+            )
+            row = await cur.fetchone()
+            next_seq = int(row["max_seq"]) + 1
+            await self.conn.execute(
+                """
+                INSERT INTO detonation_events (detonation_id, seq, ts, phase, severity, kind, summary, payload_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (detonation_id, next_seq, ts_val, phase, severity, kind, summary, json.dumps(payload_dict)),
+            )
+            await self.conn.commit()
         return {
             "seq": next_seq,
             "ts": ts_val,

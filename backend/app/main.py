@@ -131,16 +131,15 @@ def create_app(
     # --- Readiness & Inbox ---
 
     @app.get("/api/v1/health", response_model=HealthStatus)
-    async def get_health(request: Request, _owner: str = Depends(require_owner)):
+    async def get_health(request: Request, refresh: bool = False, _owner: str = Depends(require_owner)):
         db: Database = request.app.state.db
         github: GitHubConnector = request.app.state.github
-        llm: OpenRouterConnector = request.app.state.llm
         quarantined = (await db.get_system_flag("chamber_quarantined", "false")).lower() == "true"
 
         gh_user: str | None = None
         gh_ok = False
         try:
-            gh_user = await github.get_user()
+            gh_user = await github.get_user(force_refresh=refresh)
             gh_ok = bool(gh_user)
         except Exception:
             gh_ok = False
@@ -267,6 +266,7 @@ def create_app(
 
             current = await db.get_detonation(detonation_id)
             if current and current["state"] in terminal_states:
+                yield "event: stream_end\ndata: {\"done\": true}\n\n"
                 return
 
             q = orch.subscribe(detonation_id)
@@ -280,6 +280,7 @@ def create_app(
                         yield ": keepalive\n\n"
                         continue
                     if ev is None:
+                        yield "event: stream_end\ndata: {\"done\": true}\n\n"
                         break
                     if ev["seq"] <= last_sent:
                         continue

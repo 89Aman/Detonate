@@ -134,11 +134,10 @@ def triage_pr(pr: PrBundle) -> TriageResult:
         buf.append(chunk)
         total_bytes += len(chunk_bytes)
 
-    steps: list[str] = []
-    if targeted_tests:
-        steps.append("pytest_targeted")
-    steps.append("pytest_full")
-    if import_modules:
+    # Single-pass pytest avoids running conftest.py / test suite twice;
+    # import_changed_modules runs only when no targeted test files exist.
+    steps: list[str] = ["pytest_full"]
+    if import_modules and not targeted_tests:
         steps.append("import_changed_modules")
 
     plan = DetonationPlan(

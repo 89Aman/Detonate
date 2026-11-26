@@ -56,9 +56,14 @@ async def test_auth_lock_and_login_cookie_flow(tmp_path: Path):
                 assert login_resp.status_code == 200
                 assert "detonate_session=" in login_resp.headers.get("set-cookie", "")
 
-                # Authenticated cookie works
+                # Authenticated cookie works + /health passes force_refresh flag
                 me = await client.get("/api/v1/auth/me")
                 assert me.status_code == 200
+                h1 = await client.get("/api/v1/health")
+                h2 = await client.get("/api/v1/health?refresh=true")
+                assert h1.status_code == 200 and h2.status_code == 200
+                github.get_user.assert_any_await(force_refresh=False)
+                github.get_user.assert_any_await(force_refresh=True)
 
                 # Invalid PR URL -> 422
                 bad_pr = await client.post(
@@ -102,11 +107,12 @@ async def test_approve_idempotency_and_sse_last_event_id_replay(tmp_path: Path):
         auth = {"Authorization": f"Bearer {settings.detonate_owner_secret}"}
         async with app.router.lifespan_context(app):
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
-                # SSE replay with Last-Event-ID=1 returns only seq=2
+                # SSE replay with Last-Event-ID=1 returns only seq=2 plus stream_end sentinel
                 sse = await client.get("/api/v1/detonations/det_ready/events", headers={**auth, "Last-Event-ID": "1"})
                 assert sse.status_code == 200
                 assert "id: 2" in sse.text
                 assert "id: 1" not in sse.text
+                assert "event: stream_end" in sse.text
 
                 # Wrong head SHA rejected (409)
                 stale = await client.post(

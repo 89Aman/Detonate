@@ -97,3 +97,40 @@ def test_compute_fs_diff_tracks_added_modified_deleted_and_persistence(tmp_path:
     assert marker.as_posix() in diff["added"]
     assert bashrc.as_posix() in diff["persistence_hits"]
     assert marker.as_posix() in diff["persistence_hits"]
+
+
+def test_parse_strace_log_accepts_streaming_iterator_and_sinkhole_cleanup(tmp_path: Path):
+    def line_gen():
+        yield '12 execve("/usr/bin/wget", ["wget", "http://x"], 0x0) = 0\n'
+        yield '12 unlinkat(AT_FDCWD, "/workspace/target/app/core.py", 0) = 0\n'
+
+    alerts = harness.parse_strace_log(line_gen(), workdir="/workspace/target")
+    assert len(alerts) == 2
+
+    state = harness.SinkholeState(ca_dir=tmp_path)
+    cert_dir = state.cert_dir
+    assert cert_dir.exists()
+    state.cleanup()
+    assert not cert_dir.exists()
+
+
+def test_sitecustomize_fast_path_ignores_normal_files_and_logs_ssh(tmp_path: Path, monkeypatch):
+    import importlib
+    import json
+
+    audit_file = tmp_path / "audit.jsonl"
+    monkeypatch.setenv("DETONATE_AUDIT_LOG", str(audit_file))
+    monkeypatch.setenv("DETONATE_WORKDIR", str(tmp_path / "work"))
+
+    import sitecustomize  # noqa: E402
+
+    importlib.reload(sitecustomize)
+    sitecustomize._audit_hook("open", ("/usr/lib/python3/os.py", "r", 0))
+    assert not audit_file.exists()
+
+    ssh_target = str(tmp_path / ".ssh" / "id_rsa")
+    sitecustomize._audit_hook("open", (ssh_target, "r", 0))
+    records = [json.loads(line) for line in audit_file.read_text(encoding="utf-8").splitlines()]
+    assert len(records) == 1
+    assert records[0]["kind"] == "sensitive_file_read"
+    assert records[0]["severity"] == "CRITICAL"

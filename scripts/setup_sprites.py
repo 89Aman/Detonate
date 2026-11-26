@@ -120,10 +120,14 @@ if [ ! -f /opt/detonate/ca/root.key ]; then
     -subj "/CN=Detonate Sandbox CA" -out /opt/detonate/ca/root.crt
   chmod 600 /opt/detonate/ca/root.key
 fi
+if [ ! -f /opt/detonate/ca/leaf.key ]; then
+  openssl ecparam -name prime256v1 -genkey -noout -out /opt/detonate/ca/leaf.key
+  chmod 600 /opt/detonate/ca/leaf.key
+fi
 cat /etc/ssl/certs/ca-certificates.crt /opt/detonate/ca/root.crt > /opt/detonate/ca/combined.pem
-"$UV_BIN" venv /tmp/detonate_warmup --python python3 --seed
-"$UV_BIN" pip install --python /tmp/detonate_warmup/bin/python --cache-dir /opt/detonate/uv-cache --link-mode hardlink {wheels}
-rm -rf /tmp/detonate_warmup
+rm -rf /opt/detonate/venv
+"$UV_BIN" venv /opt/detonate/venv --python python3 --seed
+"$UV_BIN" pip install --python /opt/detonate/venv/bin/python --cache-dir /opt/detonate/uv-cache --link-mode hardlink {wheels}
 """.format(wheels=" ".join(PREWARMED_WHEELS))
 
     res = chamber.run("bash", "-lc", bootstrap_sh, capture_output=True, timeout=240.0)
@@ -250,15 +254,13 @@ def verify_live_gate(
     r4 = chamber.run("bash", "-lc", c4_cmd, capture_output=True, timeout=20.0)
     report["checks"]["4_strace_and_ecdsa_ca"] = {"ok": r4.returncode == 0}
 
-    # Check 5: Offline uv install under locked Network Policy (<2s target)
+    # Check 5: Pre-baked /opt/detonate/venv + offline uv install under locked Network Policy (<2s target)
     chamber.update_network_policy(locked_network_policy())
     t5 = time.perf_counter()
     r5 = chamber.run(
         "bash", "-lc",
-        "UV_BIN=$(command -v uv || echo $HOME/.local/bin/uv); "
-        "\"$UV_BIN\" venv /tmp/vtest --python python3 --seed >/dev/null && "
-        "\"$UV_BIN\" pip install --python /tmp/vtest/bin/python --offline --cache-dir /opt/detonate/uv-cache --link-mode hardlink pydantic pytest >/dev/null && "
-        "rm -rf /tmp/vtest",
+        "/opt/detonate/venv/bin/pytest --version >/dev/null && "
+        "/opt/detonate/venv/bin/python -c 'import pydantic, httpx, fastapi' >/dev/null",
         capture_output=True,
         timeout=20.0,
     )

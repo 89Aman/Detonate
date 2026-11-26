@@ -27,6 +27,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -167,7 +168,7 @@ def safe_extract_tarball(
 
 
 def parse_strace_log(
-    log_text: str,
+    log_source: str | Iterable[str],
     workdir: str = "/workspace/target",
     allowed_ips: set[str] | None = None,
 ) -> list[dict]:
@@ -176,8 +177,9 @@ def parse_strace_log(
     alerts: list[dict] = []
     seen: set[tuple[str, str]] = set()
     norm_workdir = workdir.rstrip("/")
+    lines = log_source.splitlines() if isinstance(log_source, str) else log_source
 
-    for line in log_text.splitlines():
+    for line in lines:
         if m := _EXECVE_RE.search(line):
             exe = m.group(1)
             base = os.path.basename(exe)
@@ -316,6 +318,25 @@ class SinkholeState:
         self.lock = threading.Lock()
         self.cert_dir = Path(tempfile.mkdtemp(prefix="detonate-leaf-certs-"))
         self.cert_cache: dict[str, tuple[Path, Path]] = {}
+        self._leaf_key_path: Path | None = None
+
+    def cleanup(self) -> None:
+        shutil.rmtree(self.cert_dir, ignore_errors=True)
+
+    def _ensure_leaf_key(self) -> Path:
+        baked_key = self.ca_dir / "leaf.key"
+        if baked_key.exists():
+            return baked_key
+        if self._leaf_key_path is not None and self._leaf_key_path.exists():
+            return self._leaf_key_path
+        fallback_key = self.cert_dir / "_shared_leaf.key"
+        subprocess.run(
+            ["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(fallback_key)],
+            check=True,
+            capture_output=True,
+        )
+        self._leaf_key_path = fallback_key
+        return fallback_key
 
     def record(self, item: dict) -> None:
         with self.lock:
@@ -336,37 +357,32 @@ class SinkholeState:
         with self.lock:
             if safe_host in self.cert_cache:
                 return self.cert_cache[safe_host]
+            leaf_key = self._ensure_leaf_key()
 
-        key_path = self.cert_dir / f"{safe_host}.key"
-        csr_path = self.cert_dir / f"{safe_host}.csr"
         crt_path = self.cert_dir / f"{safe_host}.crt"
         ext_path = self.cert_dir / f"{safe_host}.ext"
         ext_path.write_text(f"subjectAltName=DNS:{safe_host}\n", encoding="utf-8")
 
         root_crt = self.ca_dir / "root.crt"
         root_key = self.ca_dir / "root.key"
-        subprocess.run(
-            ["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(key_path)],
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            ["openssl", "req", "-new", "-key", str(key_path), "-subj", f"/CN={safe_host}", "-out", str(csr_path)],
+        req_proc = subprocess.run(
+            ["openssl", "req", "-new", "-key", str(leaf_key), "-subj", f"/CN={safe_host}"],
             check=True,
             capture_output=True,
         )
         subprocess.run(
             [
-                "openssl", "x509", "-req", "-in", str(csr_path),
+                "openssl", "x509", "-req",
                 "-CA", str(root_crt), "-CAkey", str(root_key), "-CAcreateserial",
                 "-out", str(crt_path), "-days", "1", "-extfile", str(ext_path),
             ],
+            input=req_proc.stdout,
             check=True,
             capture_output=True,
         )
         with self.lock:
-            self.cert_cache[safe_host] = (crt_path, key_path)
-        return crt_path, key_path
+            self.cert_cache[safe_host] = (crt_path, leaf_key)
+        return crt_path, leaf_key
 
 
 class _SinkholeHandler(socketserver.StreamRequestHandler):
@@ -693,6 +709,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workdir", type=Path, default=Path("/workspace/target"))
     parser.add_argument("--ca-dir", type=Path, default=Path("/opt/detonate/ca"))
     parser.add_argument("--uv-cache", type=Path, default=Path("/opt/detonate/uv-cache"))
+    parser.add_argument("--venv-dir", type=Path, default=Path("/opt/detonate/venv"))
     parser.add_argument("--audit-dir", type=Path, default=Path("/opt/detonate/audit"))
     parser.add_argument("--sinkhole-port", type=int, default=18080)
     args = parser.parse_args(argv)
@@ -773,7 +790,7 @@ def main(argv: list[str] | None = None) -> int:
         if ck not in ("SSH_PRIVATE_KEY", "DOTENV_SECRET"):
             sub_env[ck] = cv
 
-    venv_dir = Path("/tmp/detonate_venv")
+    venv_dir = args.venv_dir if (args.venv_dir / "bin" / "python").exists() else Path("/tmp/detonate_venv")
     venv_python = venv_dir / "bin" / "python"
     venv_pytest = venv_dir / "bin" / "pytest"
     uv_bin = shutil.which("uv") or "/root/.local/bin/uv"
@@ -803,23 +820,28 @@ def main(argv: list[str] | None = None) -> int:
             elif (args.workdir / "requirements.txt").exists():
                 install_targets = ["-r", str(args.workdir / "requirements.txt")]
 
-            cmd = [
-                uv_bin, "pip", "install",
-                "--python", str(venv_python),
-                *offline_flag,
-                "--no-build-isolation",
-                "--cache-dir", str(args.uv_cache),
-                "--link-mode", "hardlink",
-                *install_targets,
-                "pytest",
-            ]
-            install_rc, install_log, inst_to = _run_with_strace(
-                cmd, args.workdir, sub_env, out_dir / "strace_install.log", min(args.timeout, 30)
-            )
+            if not venv_pytest.exists():
+                install_targets.append("pytest")
+
+            if install_targets:
+                cmd = [
+                    uv_bin, "pip", "install",
+                    "--python", str(venv_python),
+                    *offline_flag,
+                    "--no-build-isolation",
+                    "--cache-dir", str(args.uv_cache),
+                    "--link-mode", "hardlink",
+                    *install_targets,
+                ]
+                install_rc, install_log, inst_to = _run_with_strace(
+                    cmd, args.workdir, sub_env, out_dir / "strace_install.log", min(args.timeout, 30)
+                )
             install_ms = int((time.perf_counter() - t_inst) * 1000)
 
-            if (out_dir / "strace_install.log").exists():
-                syscall_alerts.extend(parse_strace_log((out_dir / "strace_install.log").read_text(errors="replace"), str(args.workdir)))
+            strace_inst_path = out_dir / "strace_install.log"
+            if strace_inst_path.exists():
+                with open(strace_inst_path, encoding="utf-8", errors="replace") as sfh:
+                    syscall_alerts.extend(parse_strace_log(sfh, str(args.workdir)))
 
             if install_rc != 0 and args.mode == "offline_locked" and any(
                 hint in install_log.lower()
@@ -894,18 +916,40 @@ def main(argv: list[str] | None = None) -> int:
                 break
             strace_file = out_dir / f"strace_{step}.log"
             if strace_file.exists():
-                for al in parse_strace_log(strace_file.read_text(errors="replace"), str(args.workdir)):
-                    syscall_alerts.append(al)
-                    emit_event("detonating", al["severity"], al["kind"], al["detail"], al)
+                with open(strace_file, encoding="utf-8", errors="replace") as sfh:
+                    for al in parse_strace_log(sfh, str(args.workdir)):
+                        syscall_alerts.append(al)
+                        emit_event("detonating", al["severity"], al["kind"], al["detail"], al)
 
         exec_ms = int((time.perf_counter() - t_exec) * 1000)
         combined_exec_log = "\n\n".join(exec_logs)
         passed, failed, errors = _parse_pytest_counts(combined_exec_log)
 
-        # 5. Live Gateway 403 Proof + Post-run FS Diff + Audit alerts
-        t_gw = time.perf_counter()
-        gw_proof = _probe_gateway(args.gateway_probe_url)
-        gw_ms = int((time.perf_counter() - t_gw) * 1000)
+        # 5. Parallel Live Gateway 403 Proof + Post-run FS Diff + Audit alerts
+        gw_box: list[tuple[dict, int]] = []
+
+        def _gw_worker() -> None:
+            t_gw = time.perf_counter()
+            res = _probe_gateway(args.gateway_probe_url)
+            gw_box.append((res, int((time.perf_counter() - t_gw) * 1000)))
+
+        gw_thread = threading.Thread(target=_gw_worker, daemon=True)
+        gw_thread.start()
+
+        t_fs = time.perf_counter()
+        site_pths = list(venv_dir.glob("lib/python*/site-packages/*.pth"))
+        after_snap = snapshot_fs(args.workdir, [Path(p) for p in persistence_paths] + site_pths)
+        fs_diff = compute_fs_diff(before_snap, after_snap, persistence_paths)
+        fs_ms = int((time.perf_counter() - t_fs) * 1000)
+        audit_alerts = _read_audit_alerts(audit_log)
+
+        gw_thread.join(timeout=6.0)
+        if gw_box:
+            gw_proof, gw_ms = gw_box[0]
+        else:
+            gw_proof = {"provider": "github", "status_code": None, "isolated": False, "detail": "Gateway probe timed out"}
+            gw_ms = 6000
+
         emit_event(
             "detonating",
             "INFO" if gw_proof["isolated"] else "HIGH",
@@ -913,12 +957,6 @@ def main(argv: list[str] | None = None) -> int:
             f"Fly Gateway probe from chamber: HTTP {gw_proof['status_code']} ({'ISOLATED' if gw_proof['isolated'] else 'NOT ISOLATED'})",
             gw_proof,
         )
-
-        t_fs = time.perf_counter()
-        site_pths = list(venv_dir.glob("lib/python*/site-packages/*.pth"))
-        after_snap = snapshot_fs(args.workdir, [Path(p) for p in persistence_paths] + site_pths)
-        fs_diff = compute_fs_diff(before_snap, after_snap, persistence_paths)
-        fs_ms = int((time.perf_counter() - t_fs) * 1000)
         if fs_diff["deleted"] or fs_diff["persistence_hits"]:
             emit_event(
                 "detonating",
@@ -928,7 +966,6 @@ def main(argv: list[str] | None = None) -> int:
                 fs_diff,
             )
 
-        audit_alerts = _read_audit_alerts(audit_log)
         for aa in audit_alerts:
             if aa["severity"] in ("HIGH", "CRITICAL"):
                 emit_event("detonating", aa["severity"], aa["kind"], aa["detail"], aa)
@@ -978,6 +1015,7 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         sinkhole_srv.shutdown()
         sinkhole_srv.server_close()
+        sinkhole_state.cleanup()
 
 
 if __name__ == "__main__":
