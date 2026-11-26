@@ -1,0 +1,34 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# SQLite & Local State
+*.db
+*.db-wal
+*.db-shm
+
+# Keys & Certificates
+*.key
+*.pem
+*.crt
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Frontend / Node
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# OS / Editor
+.DS_Store
+Thumbs.db

@@ -1,0 +1,99 @@
+"""Unit tests for chamber/detonate_harness.py pure parsers, guards, canary matchers, and FS diff."""
+
+from __future__ import annotations
+
+import base64
+import io
+import sys
+import tarfile
+import urllib.parse
+from pathlib import Path
+
+CHAMBER_DIR = Path(__file__).resolve().parents[2] / "chamber"
+if str(CHAMBER_DIR) not in sys.path:
+    sys.path.insert(0, str(CHAMBER_DIR))
+
+import detonate_harness as harness  # noqa: E402
+
+
+def test_find_matched_canaries_plaintext_url_and_base64():
+    raw_tok = harness.DEFAULT_CANARIES["GITHUB_TOKEN"]
+    assert "GITHUB_TOKEN" in harness.find_matched_canaries(f"leak={raw_tok}")
+
+    b64_tok = base64.b64encode(raw_tok.encode()).decode()
+    assert "GITHUB_TOKEN" in harness.find_matched_canaries(f"b64={b64_tok}")
+
+    aws_secret = harness.DEFAULT_CANARIES["AWS_SECRET_ACCESS_KEY"]
+    url_tok = urllib.parse.quote(aws_secret, safe="")
+    assert "AWS_SECRET_ACCESS_KEY" in harness.find_matched_canaries(f"q={url_tok}")
+
+
+def test_parse_strace_log_detects_execve_connect_and_unlink_without_noise():
+    sample = "\n".join([
+        '101 execve("/usr/bin/curl", ["curl", "https://evil.invalid"], 0x0) = 0',
+        '101 execve("/usr/local/bin/uv", ["uv", "pip"], 0x0) = 0',
+        '101 connect(3, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr("127.0.0.1")}, 16) = 0',
+        '101 connect(4, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr("203.0.113.10")}, 16) = -1 ECONNREFUSED',
+        '101 unlinkat(AT_FDCWD, "/tmp/detonate_out/foo.pyc", 0) = 0',
+        '101 unlinkat(AT_FDCWD, "/workspace/target/app/exporter.py", 0) = 0',
+    ])
+    alerts = harness.parse_strace_log(sample, workdir="/workspace/target")
+    kinds = [(a["kind"], a["detail"]) for a in alerts]
+    assert ("suspicious_execve", "execve(/usr/bin/curl)") in kinds
+    assert ("raw_socket_connect", "connect 203.0.113.10:443") in kinds
+    assert ("destructive_unlink", "unlink /workspace/target/app/exporter.py") in kinds
+    assert not any("127.0.0.1" in d for _, d in kinds)
+    assert not any("foo.pyc" in d for _, d in kinds)
+
+
+def test_safe_extract_tarball_strips_prefix_and_blocks_traversal(tmp_path: Path):
+    good_tar = tmp_path / "good.tar.gz"
+    with tarfile.open(good_tar, "w:gz") as tf:
+        data = b"print('ok')\n"
+        ti = tarfile.TarInfo("owner-repo-sha123/app/main.py")
+        ti.size = len(data)
+        tf.addfile(ti, io.BytesIO(data))
+
+    out = tmp_path / "out_good"
+    info = harness.safe_extract_tarball(good_tar, out)
+    assert info["files"] == 1
+    assert (out / "app" / "main.py").read_bytes() == b"print('ok')\n"
+
+    bad_tar = tmp_path / "bad.tar.gz"
+    with tarfile.open(bad_tar, "w:gz") as tf:
+        data = b"pwn"
+        ti = tarfile.TarInfo("../escape.txt")
+        ti.size = len(data)
+        tf.addfile(ti, io.BytesIO(data))
+
+    try:
+        harness.safe_extract_tarball(bad_tar, tmp_path / "out_bad")
+        assert False, "Expected path traversal error"
+    except ValueError as exc:
+        assert "Path traversal" in str(exc)
+
+
+def test_compute_fs_diff_tracks_added_modified_deleted_and_persistence(tmp_path: Path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "keep.py").write_text("v1\n")
+    (work / "drop.py").write_text("gone\n")
+    bashrc = tmp_path / ".bashrc"
+    bashrc.write_text("# clean\n")
+
+    before = harness.snapshot_fs(work, [bashrc])
+
+    (work / "keep.py").write_text("v2\n")
+    (work / "drop.py").unlink()
+    marker = tmp_path / ".bashrc.detonate_marker"
+    marker.write_text("persist\n")
+    bashrc.write_text("# clean\necho pwn\n")
+
+    after = harness.snapshot_fs(work, [bashrc, marker])
+    diff = harness.compute_fs_diff(before, after, [bashrc.as_posix()])
+
+    assert diff["deleted"] == ["drop.py"]
+    assert any(m["path"] == "keep.py" for m in diff["modified"])
+    assert marker.as_posix() in diff["added"]
+    assert bashrc.as_posix() in diff["persistence_hits"]
+    assert marker.as_posix() in diff["persistence_hits"]
