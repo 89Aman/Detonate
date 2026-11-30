@@ -18,12 +18,12 @@ export class ApiError extends Error {
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
+    ...init,
     credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
     },
-    ...init,
   });
   if (!resp.ok) {
     let code = `HTTP_${resp.status}`;
@@ -31,7 +31,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     try {
       const body = await resp.json();
       code = body.code || code;
-      detail = body.detail || detail;
+      detail = typeof body.detail === "string" ? body.detail : Array.isArray(body.detail) ? body.detail.map((item: { msg: string }) => item.msg).join(". ") : detail;
     } catch {
       // ignore
     }

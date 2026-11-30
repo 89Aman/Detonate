@@ -51,7 +51,7 @@ SUSPICIOUS_EXEC_BINS = {
 SAFE_EXEC_ALLOW_PREFIXES = ("/usr/bin/env", "/usr/bin/python", "/usr/local/bin/uv", "/root/.local/bin/uv")
 SKIP_FS_DIRS = {".git", "__pycache__", ".pytest_cache", ".venv"}
 IGNORE_UNLINK_PREFIXES = ("/tmp/", "/var/tmp/")
-IGNORE_UNLINK_SUBSTRS = ("/__pycache__/", "/.pytest_cache/", ".pyc")
+IGNORE_UNLINK_SUBSTRS = ("/__pycache__/", "/.pytest_cache/", ".pyc", ".egg-info", ".dist-info")
 
 _EXECVE_RE = re.compile(r'execve\("([^"]+)"')
 _CONNECT4_RE = re.compile(r'connect\(\d+,\s*\{sa_family=AF_INET,\s*sin_port=htons\((\d+)\),\s*sin_addr=inet_addr\("([^"]+)"\)')
@@ -167,16 +167,37 @@ def safe_extract_tarball(
     return {"compressed_bytes": size_bytes, "extracted_bytes": total_extracted, "files": extracted_files}
 
 
+def _path_in_before_snap(path: str | None, before_snap: dict[str, str], workdir: str = "/workspace/target") -> bool:
+    """Return True if path (file or ancestor dir) existed in before_snap."""
+    if not path:
+        return False
+    norm_path = path.replace("\\", "/").rstrip("/")
+    norm_workdir = workdir.replace("\\", "/").rstrip("/")
+    if norm_path in before_snap:
+        return True
+    if norm_path == norm_workdir:
+        return bool(before_snap)
+    if norm_path.startswith(norm_workdir + "/"):
+        rel = norm_path[len(norm_workdir) + 1:]
+        if rel in before_snap:
+            return True
+        prefix = rel + "/"
+        return any(k.startswith(prefix) for k in before_snap)
+    prefix = norm_path + "/"
+    return any(k.startswith(prefix) for k in before_snap)
+
+
 def parse_strace_log(
     log_source: str | Iterable[str],
     workdir: str = "/workspace/target",
     allowed_ips: set[str] | None = None,
+    before_snap: dict[str, str] | None = None,
 ) -> list[dict]:
     """Parse narrow strace output (execve, connect, unlink, unlinkat) into structured alerts."""
     allowed = allowed_ips or {"127.0.0.1", "::1", "0.0.0.0"}
     alerts: list[dict] = []
     seen: set[tuple[str, str]] = set()
-    norm_workdir = workdir.rstrip("/")
+    norm_workdir = workdir.replace("\\", "/").rstrip("/")
     lines = log_source.splitlines() if isinstance(log_source, str) else log_source
 
     for line in lines:
@@ -226,7 +247,12 @@ def parse_strace_log(
             path = m.group(1)
             if path.startswith(IGNORE_UNLINK_PREFIXES) or any(s in path for s in IGNORE_UNLINK_SUBSTRS):
                 continue
-            if path.startswith(norm_workdir + "/") or path.startswith("/root/") or "/.ssh" in path or "/.bashrc" in path:
+            is_sensitive_unlink = path.startswith("/root/") or "/.ssh" in path or "/.bashrc" in path
+            is_workspace_unlink = path.startswith(norm_workdir + "/")
+            if is_workspace_unlink and not is_sensitive_unlink and before_snap is not None:
+                if not _path_in_before_snap(path, before_snap, norm_workdir):
+                    continue
+            if is_workspace_unlink or is_sensitive_unlink:
                 key = ("destructive_unlink", path)
                 if key not in seen:
                     seen.add(key)
@@ -288,7 +314,12 @@ def compute_fs_diff(
         {
             p
             for p in added + [m["path"] for m in modified]
-            if p in persistence_set or ".bashrc" in p or ".profile" in p or p.endswith(".pth")
+            if (
+                p in persistence_set
+                or ".bashrc" in p
+                or ".profile" in p
+                or (p.endswith(".pth") and "/__editable__." not in p)
+            )
         }
     )
     return {
@@ -679,6 +710,29 @@ def _read_audit_alerts(audit_log: Path) -> list[dict]:
     return alerts
 
 
+def filter_and_dedup_audit_alerts(
+    alerts: list[dict],
+    before_snap: dict[str, str] | None = None,
+    workdir: str = "/workspace/target",
+) -> list[dict]:
+    """Filter out benign workspace temp-file deletes and deduplicate identical audit alerts."""
+    filtered: list[dict] = []
+    seen: set[tuple[str, str | None, str]] = set()
+    for alert in alerts:
+        kind = str(alert.get("kind") or "")
+        path = alert.get("path")
+        detail = str(alert.get("detail") or "")
+        if kind == "workspace_delete" and before_snap is not None:
+            if not _path_in_before_snap(path, before_snap, workdir):
+                continue
+        key = (kind, path, detail)
+        if key in seen:
+            continue
+        seen.add(key)
+        filtered.append(alert)
+    return filtered
+
+
 def _parse_pytest_counts(output: str) -> tuple[int, int, int]:
     passed = failed = errors = 0
     for line in output.splitlines():
@@ -754,8 +808,29 @@ def main(argv: list[str] | None = None) -> int:
 
     # 2. Honey-canaries + Pre-run FS snapshot + Sinkhole proxy
     fake_home = Path("/tmp/detonate_home")
+    if args.mode != "locked_exec_only" and fake_home.exists():
+        shutil.rmtree(fake_home, ignore_errors=True)
     persistence_paths = _prepare_honey_home(fake_home, args.workdir)
-    before_snap = snapshot_fs(args.workdir, [Path(p) for p in persistence_paths])
+    venv_dir = args.venv_dir if (args.venv_dir / "bin" / "python").exists() else Path("/tmp/detonate_venv")
+    pre_site_pths = list(venv_dir.glob("lib/python*/site-packages/*.pth"))
+    before_snap_file = out_dir / "before_snap.json"
+    if args.mode == "locked_exec_only" and before_snap_file.exists():
+        try:
+            before_snap = json.loads(before_snap_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            before_snap = snapshot_fs(args.workdir, [Path(p) for p in persistence_paths] + pre_site_pths)
+    else:
+        before_snap = snapshot_fs(args.workdir, [Path(p) for p in persistence_paths] + pre_site_pths)
+        if args.mode == "pypi_fallback_install_only":
+            try:
+                before_snap_file.write_text(json.dumps(before_snap), encoding="utf-8")
+            except OSError:
+                pass
+        elif before_snap_file.exists():
+            try:
+                before_snap_file.unlink()
+            except OSError:
+                pass
 
     sinkhole_srv, sinkhole_state, actual_port = start_sinkhole(
         args.ca_dir,
@@ -790,7 +865,6 @@ def main(argv: list[str] | None = None) -> int:
         if ck not in ("SSH_PRIVATE_KEY", "DOTENV_SECRET"):
             sub_env[ck] = cv
 
-    venv_dir = args.venv_dir if (args.venv_dir / "bin" / "python").exists() else Path("/tmp/detonate_venv")
     venv_python = venv_dir / "bin" / "python"
     venv_pytest = venv_dir / "bin" / "pytest"
     uv_bin = shutil.which("uv") or "/root/.local/bin/uv"
@@ -800,6 +874,7 @@ def main(argv: list[str] | None = None) -> int:
     install_status = "ok"
     install_ms = 0
     syscall_alerts: list[dict] = []
+    seen_syscalls: set[tuple[str, str]] = set()
 
     try:
         # 3. Install phase (skipped when mode == locked_exec_only)
@@ -841,7 +916,11 @@ def main(argv: list[str] | None = None) -> int:
             strace_inst_path = out_dir / "strace_install.log"
             if strace_inst_path.exists():
                 with open(strace_inst_path, encoding="utf-8", errors="replace") as sfh:
-                    syscall_alerts.extend(parse_strace_log(sfh, str(args.workdir)))
+                    for al in parse_strace_log(sfh, str(args.workdir), before_snap=before_snap):
+                        skey = (al["kind"], al["detail"])
+                        if skey not in seen_syscalls:
+                            seen_syscalls.add(skey)
+                            syscall_alerts.append(al)
 
             if install_rc != 0 and args.mode == "offline_locked" and any(
                 hint in install_log.lower()
@@ -859,7 +938,9 @@ def main(argv: list[str] | None = None) -> int:
                     "gateway_isolation_proof": _probe_gateway(args.gateway_probe_url),
                     "sinkhole_intercepts": sinkhole_state.intercepts,
                     "syscall_alerts": syscall_alerts,
-                    "python_audit_alerts": _read_audit_alerts(audit_log),
+                    "python_audit_alerts": filter_and_dedup_audit_alerts(
+                        _read_audit_alerts(audit_log), before_snap, str(args.workdir)
+                    ),
                     "fs_blast_diff": {"added": [], "modified": [], "deleted": [], "persistence_hits": []},
                     "canary_leaked_in_stdout": False,
                     "logs": {"install_tail": install_log[-8192:], "exec_tail": "", "truncated": len(install_log) > 8192},
@@ -917,9 +998,12 @@ def main(argv: list[str] | None = None) -> int:
             strace_file = out_dir / f"strace_{step}.log"
             if strace_file.exists():
                 with open(strace_file, encoding="utf-8", errors="replace") as sfh:
-                    for al in parse_strace_log(sfh, str(args.workdir)):
-                        syscall_alerts.append(al)
-                        emit_event("detonating", al["severity"], al["kind"], al["detail"], al)
+                    for al in parse_strace_log(sfh, str(args.workdir), before_snap=before_snap):
+                        skey = (al["kind"], al["detail"])
+                        if skey not in seen_syscalls:
+                            seen_syscalls.add(skey)
+                            syscall_alerts.append(al)
+                            emit_event("detonating", al["severity"], al["kind"], al["detail"], al)
 
         exec_ms = int((time.perf_counter() - t_exec) * 1000)
         combined_exec_log = "\n\n".join(exec_logs)
@@ -941,7 +1025,9 @@ def main(argv: list[str] | None = None) -> int:
         after_snap = snapshot_fs(args.workdir, [Path(p) for p in persistence_paths] + site_pths)
         fs_diff = compute_fs_diff(before_snap, after_snap, persistence_paths)
         fs_ms = int((time.perf_counter() - t_fs) * 1000)
-        audit_alerts = _read_audit_alerts(audit_log)
+        audit_alerts = filter_and_dedup_audit_alerts(
+            _read_audit_alerts(audit_log), before_snap, str(args.workdir)
+        )
 
         gw_thread.join(timeout=6.0)
         if gw_box:

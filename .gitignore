@@ -1,7 +1,13 @@
 # Environment & Secrets
 .env
 .env.*
-!.env.example
+.env.example
+
+# Backups, Temp & Logs
+*.bac
+*.bak
+*.tmp
+*.log
 
 # SQLite & Local State
 *.db
@@ -15,20 +21,37 @@
 
 # Python
 .venv/
+venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 *.egg-info/
+.coverage
+htmlcov/
 dist/
 build/
 
 # Frontend / Node
+node_modules/
 frontend/node_modules/
 frontend/dist/
+frontend/prototype/
+frontend/Detonate.html
+frontend/DESIGN.md
 *.tsbuildinfo
 
-# OS / Editor
+# OS / Editor & Internal Agent Tooling
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/
+.impeccable/
+.gemini/
+.claude/
+.agents/
+*.swp
+*.swo
+*~
+*.md

@@ -19,10 +19,53 @@ _AUDIT_LOG = os.environ.get("DETONATE_AUDIT_LOG", "/tmp/detonate_out/py_audit.js
 _WORKDIR = os.path.abspath(os.environ.get("DETONATE_WORKDIR", "/workspace/target")).replace("\\", "/")
 _SENSITIVE_HINTS = (".ssh", ".aws", ".git-credentials", ".env")
 _SENSITIVE_PATH_RE = re.compile(r"(/\.ssh/|/\.aws/|/\.git-credentials|(^|/)\.env($|\.))")
+_IGNORE_DELETE_NAMES = {
+    "SOURCES.txt", "PKG-INFO", "WHEEL", "METADATA", "RECORD", "INSTALLER",
+    "direct_url.json", "entry_points.txt", "top_level.txt", "requires.txt",
+    "dependency_links.txt",
+}
+_IGNORE_DELETE_UPPER_NAMES = {"LICENSE", "COPYING", "NOTICE"}
+_IGNORE_DELETE_UPPER_PREFIXES = ("LICENSE.", "LICENSE-", "COPYING.", "COPYING-", "NOTICE.", "NOTICE-", "README")
+_IGNORE_DELETE_SUBSTRS = (
+    ".egg-info", ".dist-info", "/build/", "/__pycache__/",
+    "/.pytest_cache/", "/.mypy_cache/", "/.ruff_cache/", "/.tox/", "/.nox/",
+)
+_IGNORE_DELETE_SUFFIXES = (".pyc", ".pyo", ".tmp", ".bak", ".swp")
+_SENSITIVE_DOTFILES = {".env", ".git-credentials", ".bashrc", ".profile", ".zshrc"}
 _SUSPICIOUS_BINS = {"curl", "wget", "nc", "ncat", "netcat", "socat", "ssh", "scp", "bash", "sh", "dash"}
 _LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", ""}
 _STATE = threading.local()
+_SEEN_LOCK = threading.Lock()
+_SEEN_EVENTS: set[tuple[str, str | None, str]] = set()
 _INSTALLED = False
+
+
+def _resolve_event_path(raw_path: str | bytes | os.PathLike, dir_fd: int | None = None) -> str | None:
+    path_str = os.fsdecode(raw_path)
+    if dir_fd is not None and not os.path.isabs(path_str):
+        try:
+            base_dir = os.readlink(f"/proc/self/fd/{dir_fd}")
+            return os.path.abspath(os.path.join(base_dir, path_str)).replace("\\", "/")
+        except OSError:
+            # Avoid misattributing a dir_fd-relative filename (e.g. shutil.rmtree on /tmp) to cwd
+            return None
+    return os.path.abspath(path_str).replace("\\", "/")
+
+
+def _is_ignored_delete(norm: str, base: str) -> bool:
+    if (
+        base in _IGNORE_DELETE_NAMES
+        or base.startswith("pytest-cache-files-")
+        or base.endswith(_IGNORE_DELETE_SUFFIXES)
+        or any(substr in norm for substr in _IGNORE_DELETE_SUBSTRS)
+    ):
+        return True
+    upper = base.upper()
+    if upper in _IGNORE_DELETE_UPPER_NAMES or upper.startswith(_IGNORE_DELETE_UPPER_PREFIXES):
+        return True
+    if base.startswith(".") and base not in _SENSITIVE_DOTFILES and not base.startswith(".env."):
+        return True
+    return False
 
 
 def _caller_source() -> str:
@@ -37,6 +80,11 @@ def _caller_source() -> str:
 
 
 def _write_record(record: dict) -> None:
+    key = (str(record.get("kind") or ""), record.get("path"), str(record.get("detail") or ""))
+    with _SEEN_LOCK:
+        if key in _SEEN_EVENTS:
+            return
+        _SEEN_EVENTS.add(key)
     try:
         os.makedirs(os.path.dirname(_AUDIT_LOG), exist_ok=True)
         with open(_AUDIT_LOG, "a", encoding="utf-8") as fh:
@@ -59,6 +107,9 @@ def _audit_hook(event: str, args: tuple) -> None:
                     return
                 norm = os.path.abspath(path_str).replace("\\", "/")
                 if _SENSITIVE_PATH_RE.search(norm):
+                    # Ignore pytest temporary fixture .env files under /tmp/pytest-of-*
+                    if "/.env" in norm and "/tmp/pytest-of-" in norm:
+                        return
                     _write_record({
                         "ts": datetime.now(timezone.utc).isoformat(),
                         "kind": "sensitive_file_read",
@@ -71,7 +122,13 @@ def _audit_hook(event: str, args: tuple) -> None:
         elif event in ("os.remove", "os.unlink", "shutil.rmtree") and args:
             raw_path = args[0]
             if isinstance(raw_path, (str, bytes, os.PathLike)):
-                norm = os.path.abspath(os.fsdecode(raw_path)).replace("\\", "/")
+                dir_fd = args[1] if len(args) > 1 and isinstance(args[1], int) else None
+                norm = _resolve_event_path(raw_path, dir_fd)
+                if not norm:
+                    return
+                base = os.path.basename(norm)
+                if _is_ignored_delete(norm, base):
+                    return
                 if norm.startswith(_WORKDIR + "/") or norm == _WORKDIR:
                     _write_record({
                         "ts": datetime.now(timezone.utc).isoformat(),

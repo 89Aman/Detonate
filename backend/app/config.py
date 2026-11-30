@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     pristine_sentinel_sha256: str = Field(default="")
 
     github_connection_id: str = Field(default="")
+    github_app_id: str = Field(default="")
+    github_app_private_key: str = Field(default="")
     openrouter_connection_id: str = Field(default="")
     openrouter_model: str = Field(default="google/gemini-2.5-flash")
     sprites_gateway_base: str = Field(default="https://api.sprites.dev/v1/gateway")

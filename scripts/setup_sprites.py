@@ -102,17 +102,18 @@ def bake_pristine_base(client: SpritesClient, chamber_name: str, env_path: Path)
     # Temporarily allow outbound egress during one-time pre-warming
     chamber.update_network_policy(NetworkPolicy(rules=[PolicyRule(domain="*", action="allow")]))
 
-    print("[bake] Installing OS packages (strace, openssl, git, curl) + uv inside chamber...")
+    print("[bake] Installing strace + baking venv, wheel cache, and ECDSA CA inside chamber...")
     bootstrap_sh = r"""
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq strace openssl git curl ca-certificates python3 python3-venv python3-pip
-if ! command -v uv >/dev/null 2>&1; then
-  curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH="/.sprite/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+if ! command -v strace >/dev/null 2>&1; then
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq strace
 fi
-UV_BIN="$(command -v uv || echo "$HOME/.local/bin/uv")"
-mkdir -p /opt/detonate/ca /opt/detonate/audit /opt/detonate/uv-cache /workspace/target /tmp/detonate_in /tmp/detonate_out
+UV_BIN="$(command -v uv || echo "/.sprite/bin/uv")"
+sudo mkdir -p /opt/detonate/ca /opt/detonate/audit /opt/detonate/uv-cache /workspace/target /tmp/detonate_in /tmp/detonate_out
+sudo chown -R "$(id -u):$(id -g)" /opt/detonate /workspace /tmp/detonate_in /tmp/detonate_out
 chmod 755 /opt/detonate /opt/detonate/ca /opt/detonate/audit /opt/detonate/uv-cache /workspace/target
 if [ ! -f /opt/detonate/ca/root.key ]; then
   openssl ecparam -name prime256v1 -genkey -noout -out /opt/detonate/ca/root.key
@@ -130,7 +131,7 @@ rm -rf /opt/detonate/venv
 "$UV_BIN" pip install --python /opt/detonate/venv/bin/python --cache-dir /opt/detonate/uv-cache --link-mode hardlink {wheels}
 """.format(wheels=" ".join(PREWARMED_WHEELS))
 
-    res = chamber.run("bash", "-lc", bootstrap_sh, capture_output=True, timeout=240.0)
+    res = chamber.run("bash", "-c", bootstrap_sh, capture_output=True, timeout=240.0)
     if res.returncode != 0:
         raise RuntimeError(f"Chamber bootstrap failed:\n{res.stderr.decode(errors='replace')}")
 
@@ -156,10 +157,12 @@ rm -rf /opt/detonate/venv
             raise RuntimeError(f"Checkpoint error: {msg.error}")
     checkpoint_ms = int((time.perf_counter() - t0) * 1000)
 
-    checkpoints = chamber.list_checkpoints()
-    if not checkpoints:
+    checkpoints = [c for c in chamber.list_checkpoints() if c.id != "Current"]
+    matching = [c for c in checkpoints if c.comment == "pristine-base"]
+    chosen = matching[0] if matching else (checkpoints[0] if checkpoints else None)
+    if chosen is None:
         raise RuntimeError("No checkpoints returned after create_checkpoint('pristine-base')")
-    checkpoint_id = checkpoints[0].id
+    checkpoint_id = chosen.id
 
     upsert_env_var(env_path, "PRISTINE_BASE_CHECKPOINT_ID", checkpoint_id)
     upsert_env_var(env_path, "PRISTINE_SENTINEL_SHA256", sentinel_sha)
@@ -192,9 +195,10 @@ def verify_live_gate(
 
     # Check 2: Connector Zero-Secret Isolation (ctrl=200 vs chamber=401/403)
     def probe_in_sprite(sprite, method: str, url: str, body: dict | None = None) -> int:
+        body_bytes = json.dumps(body).encode("utf-8") if body is not None else None
         py = (
-            "import json, urllib.request, urllib.error\n"
-            f"data = {json.dumps(json.dumps(body)).encode()!r} if {body is not None!r} else None\n"
+            "import urllib.request, urllib.error\n"
+            f"data = {body_bytes!r}\n"
             f"req = urllib.request.Request({url!r}, data=data, method={method!r}, headers={{'Content-Type':'application/json'}})\n"
             "try:\n"
             "  with urllib.request.urlopen(req, timeout=15) as r: print(r.getcode())\n"
@@ -205,8 +209,8 @@ def verify_live_gate(
         return int(out[-1]) if out and out[-1].isdigit() else -1
 
     gh_url = f"{gateway_base.rstrip('/')}/github/{gh_conn_id}/user"
-    or_url = f"{gateway_base.rstrip('/')}/openrouter/{or_conn_id}/api/v1/chat/completions"
-    or_body = {"model": or_model, "max_tokens": 12, "messages": [{"role": "user", "content": "OK"}]}
+    or_url = f"{gateway_base.rstrip('/')}/openrouter/{or_conn_id}/v1/chat/completions"
+    or_body = {"model": or_model, "max_tokens": 16, "messages": [{"role": "user", "content": "OK"}]}
 
     ctrl_gh = probe_in_sprite(ctrl, "GET", gh_url) if gh_conn_id else -1
     chamber_gh = probe_in_sprite(chamber, "GET", gh_url) if gh_conn_id else -1
@@ -224,7 +228,7 @@ def verify_live_gate(
 
     # Check 3: Destructive rm -> restore_checkpoint(pristine-base) latency
     fs = chamber.filesystem("/")
-    chamber.run("bash", "-lc", "rm -f /opt/detonate/.sentinel && touch /tmp/detonate_blast_marker", capture_output=True)
+    chamber.run("bash", "-c", "rm -f /opt/detonate/.sentinel && touch /workspace/detonate_blast_marker", capture_output=True)
     t_res = time.perf_counter()
     for msg in chamber.restore_checkpoint(checkpoint_id):
         if msg.error:
@@ -233,7 +237,7 @@ def verify_live_gate(
 
     restored_raw = fs.path("/opt/detonate/.sentinel").read_text().strip()
     restored_sha = hashlib.sha256(restored_raw.encode("utf-8")).hexdigest()
-    blast_gone = not fs.path("/tmp/detonate_blast_marker").exists()
+    blast_gone = not fs.path("/workspace/detonate_blast_marker").exists()
     c3_ok = restored_sha == sentinel_sha and blast_gone
     report["checks"]["3_checkpoint_rewind"] = {
         "ok": c3_ok,

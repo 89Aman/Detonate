@@ -116,7 +116,7 @@ class OpenRouterConnector:
     @property
     def completions_url(self) -> str:
         base = self.settings.sprites_gateway_base.rstrip("/")
-        return f"{base}/openrouter/{self.settings.openrouter_connection_id}/api/v1/chat/completions"
+        return f"{base}/openrouter/{self.settings.openrouter_connection_id}/v1/chat/completions"
 
     async def ping(self) -> bool:
         if not self.settings.openrouter_connection_id:

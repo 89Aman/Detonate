@@ -1,304 +1,540 @@
 import { useState } from "react";
 import {
   AlertTriangle,
-  FileDiff,
+  CheckCircle2,
   GlobeLock,
+  Lock,
   RotateCcw,
   ShieldAlert,
-  ShieldCheck,
   Terminal,
 } from "lucide-react";
-import type { DetonationDetail } from "../types";
+import type { DetonationDetail, DetonationEventRecord, Severity } from "../types";
+import {
+  computeThreatAndTestSummary,
+  type EvidenceTabId,
+} from "./uiHelpers";
 
 interface Props {
   run: DetonationDetail;
+  events: DetonationEventRecord[];
+  initialOutput: boolean;
+  activeTab: EvidenceTabId;
+  onTabChange: (tab: EvidenceTabId) => void;
 }
 
-type TabId = "verdict" | "sinkhole" | "fs" | "syscalls" | "logs";
+function severityTag(sev: Severity): string {
+  switch (sev) {
+    case "CRITICAL":
+    case "HIGH":
+      return "text-[#FECACA]";
+    case "MEDIUM":
+      return "text-[#FDE68A]";
+    default:
+      return "text-[#A8B3C2]";
+  }
+}
 
-export function ForensicTabs({ run }: Props) {
-  const [tab, setTab] = useState<TabId>("verdict");
+export function ForensicTabs({ run, events, activeTab, initialOutput, onTabChange }: Props) {
+  const [logView, setLogView] = useState<"timeline" | "output">(initialOutput ? "output" : "timeline");
+
   const verdict = run.verdict_detail;
   const report = run.report;
   const rewind = run.rewind;
+  const stats = computeThreatAndTestSummary(run);
 
-  const tabs: { id: TabId; label: string; badge?: number }[] = [
-    { id: "verdict", label: "Behavioral Verdict" },
-    { id: "sinkhole", label: "Exfil Sinkhole", badge: report?.sinkhole_intercepts.length ?? 0 },
+  const sinkholeCount = report?.sinkhole_intercepts.length ?? 0;
+  const fsDangerCount =
+    (report?.fs_blast_diff.deleted.length ?? 0) +
+    (report?.fs_blast_diff.persistence_hits.length ?? 0);
+  const totalAlertCount = stats.highCritAlertCount + stats.lowMedAlertCount;
+
+  const tabs: {
+    id: EvidenceTabId;
+    label: string;
+    badge?: number;
+    badgeTone?: "danger" | "neutral";
+  }[] = [
+    { id: "findings", label: "Findings" },
+    {
+      id: "sinkhole",
+      label: "Network",
+      badge: sinkholeCount > 0 ? sinkholeCount : undefined,
+      badgeTone: "danger",
+    },
     {
       id: "fs",
-      label: "FS Blast + Rewind",
-      badge:
-        (report?.fs_blast_diff.deleted.length ?? 0) +
-        (report?.fs_blast_diff.persistence_hits.length ?? 0),
+      label: "Files & Rewind",
+      badge: fsDangerCount > 0 ? fsDangerCount : undefined,
+      badgeTone: "danger",
     },
     {
       id: "syscalls",
-      label: "Syscalls & 403 Proof",
-      badge: (report?.syscall_alerts.length ?? 0) + (report?.python_audit_alerts.length ?? 0),
+      label: "Security Alerts",
+      badge: totalAlertCount > 0 ? totalAlertCount : undefined,
+      badgeTone: stats.highCritAlertCount > 0 ? "danger" : "neutral",
     },
-    { id: "logs", label: "Raw Logs" },
+    { id: "logs", label: "Logs" },
   ];
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
-      <div className="flex flex-wrap border-b border-slate-800 bg-slate-950/70 px-2 pt-2 gap-1" role="tablist">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={`px-3 py-2 text-xs font-medium rounded-t-lg border-b-2 transition flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-cyan-500 ${
-              tab === t.id
-                ? "border-cyan-400 text-cyan-200 bg-slate-900"
-                : "border-transparent text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            <span>{t.label}</span>
-            {typeof t.badge === "number" && t.badge > 0 && (
-              <span className="rounded-full bg-rose-500/20 text-rose-300 px-1.5 py-0.2 text-[10px] font-mono">
-                {t.badge}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      <div className="p-4 text-sm">
-        {tab === "verdict" && (
-          <div className="space-y-4">
-            {verdict ? (
-              <>
-                <div
-                  className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-4 ${
-                    verdict.verdict === "NO_MALICIOUS_BEHAVIOR_OBSERVED"
-                      ? "border-emerald-500/40 bg-emerald-950/25"
-                      : verdict.verdict === "SUSPICIOUS_BEHAVIOR_DETECTED"
-                      ? "border-amber-500/40 bg-amber-950/25"
-                      : "border-rose-500/50 bg-rose-950/30"
+    <section className="rounded-xl border border-[#252c3d] bg-[#121620] overflow-hidden">
+      {/* Clean Underline Tab Bar */}
+      <div
+        role="tablist"
+        aria-label="Scan evidence sections"
+        className="flex overflow-x-auto items-center gap-1 border-b border-[#252c3d] px-4 sm:px-5"
+      >
+        {tabs.map((t) => {
+          const selected = activeTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              id={`evidence-tab-${t.id}`}
+              aria-controls="evidence-panel"
+              tabIndex={selected ? 0 : -1}
+              onKeyDown={e => {
+                const index = tabs.indexOf(t);
+                const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[e.key];
+                if (next === undefined) return;
+                e.preventDefault();
+                onTabChange(tabs[next].id);
+                document.getElementById(`evidence-tab-${tabs[next].id}`)?.focus();
+              }}
+              onClick={() => onTabChange(t.id)}
+              className={`relative shrink-0 px-3 py-3 text-[13px] font-medium border-b-2 -mb-px transition-colors inline-flex items-center gap-1.5 ${
+                selected
+                  ? "border-[#10b981] text-[#f1f5f9]"
+                  : "border-transparent text-[#94a3b8] hover:text-[#f1f5f9]"
+              }`}
+            >
+              <span>{t.label}</span>
+              {typeof t.badge === "number" && t.badge > 0 && (
+                <span
+                  className={`font-mono text-[11px] font-medium tabular-nums leading-none ${
+                    t.badgeTone === "danger"
+                      ? "text-[#F87171]"
+                      : "text-[#94a3b8]"
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    {verdict.verdict === "NO_MALICIOUS_BEHAVIOR_OBSERVED" ? (
-                      <ShieldCheck className="w-8 h-8 text-emerald-400" />
-                    ) : (
-                      <ShieldAlert className="w-8 h-8 text-rose-400" />
-                    )}
-                    <div>
-                      <div className="text-xs font-mono text-slate-400">
-                        {verdict.llm_model} ({verdict.llm_ms}ms)
-                        {verdict.floor_override_applied && " · Deterministic Security Floor Enforced"}
-                      </div>
-                      <h3 className="text-lg font-bold tracking-tight text-slate-100">{verdict.verdict}</h3>
-                    </div>
-                  </div>
-                  <div className="text-right font-mono">
-                    <div className="text-2xl font-bold text-slate-100">{verdict.risk_score}/100</div>
-                    <div className="text-xs text-slate-300">{verdict.risk_level} RISK</div>
-                  </div>
-                </div>
+                  {t.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-                <div className="rounded-lg border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-300">
-                  <span className="font-semibold text-cyan-300">Scope Disclaimer: </span>
-                  {verdict.scope_disclaimer}
-                </div>
-
+      {/* Tab Content */}
+      <div id="evidence-panel" role="tabpanel" aria-labelledby={`evidence-tab-${activeTab}`} className="p-5 sm:p-6">
+        {activeTab === "findings" && (
+          <div className="space-y-5">
+            {verdict ? (
+              <>
                 <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                    Executive Summary
-                  </h4>
-                  <p className="text-sm text-slate-200 leading-relaxed">{verdict.executive_summary}</p>
+                  <h3 className="text-[14px] font-semibold text-[#f1f5f9] mb-2.5">
+                    Observed execution
+                  </h3>
+                  {verdict.attack_chain.length > 0 ? (
+                    <ol className="execution-steps">
+                      {verdict.attack_chain.map((step, i) => (
+                        <li key={i}>
+                          {step}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-[14px] text-[#94a3b8]">
+                      No notable execution steps recorded.
+                    </p>
+                  )}
                 </div>
 
-                <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                    Observed Attack / Execution Chain
-                  </h4>
-                  <ol className="list-decimal list-inside space-y-1 text-xs text-slate-300 font-mono">
-                    {verdict.attack_chain.map((step, i) => (
-                      <li key={i}>{step}</li>
-                    ))}
-                  </ol>
-                </div>
+                {verdict.recommended_action && (
+                  <div className="pt-4 border-t border-[#252c3d]">
+                    <h3 className="text-[14px] font-semibold text-[#f1f5f9] mb-1.5">
+                      Recommended action
+                    </h3>
+                    <p className="text-[14px] text-[#A8B3C2] leading-[1.55] max-w-[68ch]">
+                      {verdict.recommended_action}
+                    </p>
+                  </div>
+                )}
 
-                {verdict.prompt_injection_detected && (
-                  <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 space-y-1">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
-                      <AlertTriangle className="w-4 h-4" />
-                      Prompt Injection Detected & Neutralized
+                {run.triage && run.triage.static_flags.length > 0 && (
+                  <div className="pt-4 border-t border-[#252c3d]">
+                    <h3 className="text-[14px] font-semibold text-[#f1f5f9] mb-2.5">
+                      Static diff flags
+                    </h3>
+                    <ul className="divide-y divide-[#252c3d] text-[13px]">
+                      {run.triage.static_flags.map((flag, idx) => (
+                        <li key={idx} className="py-2 flex flex-wrap items-baseline gap-2">
+                          <span
+                            className={`text-[11px] font-medium ${severityTag(
+                              flag.severity,
+                            )}`}
+                          >
+                            {flag.severity}
+                          </span>
+                          <span className="font-mono text-[12px] text-[#f1f5f9]">{flag.file}</span>
+                          <span className="text-[#A8B3C2]">{flag.detail}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {verdict.prompt_injection_detected && verdict.prompt_injection_evidence.length > 0 && (
+                  <div className="border-t border-[#252c3d] pt-4 space-y-2">
+                    <div className="flex items-center gap-2 text-[13px] font-semibold text-[#f1f5f9]">
+                      <AlertTriangle className="w-4 h-4 text-[#FBBF24]" aria-hidden="true" strokeWidth={1.5} />
+                      <span>Prompt injection patterns detected</span>
                     </div>
-                    <ul className="list-disc list-inside text-xs font-mono text-amber-100/90">
+                    <ul className="list-disc list-inside space-y-1 text-[12px] font-mono text-[#FDE68A]">
                       {verdict.prompt_injection_evidence.map((ev, i) => (
                         <li key={i}>{ev}</li>
                       ))}
                     </ul>
                   </div>
                 )}
+
+                {/* Quiet 1-line metadata footer */}
+                <div className="pt-4 border-t border-[#252c3d] flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#94a3b8]">
+                  <span className="max-w-[68ch]">{verdict.scope_disclaimer}</span>
+                </div>
               </>
             ) : (
-              <p className="text-xs text-slate-400">Verdict will appear once Blast Chamber finishes.</p>
+              <p className="text-[13px] text-[#94a3b8]">
+                No findings available for this run. Check the Logs tab for details.
+              </p>
             )}
           </div>
         )}
 
-        {tab === "sinkhole" && (
-          <div className="space-y-3">
+        {activeTab === "sinkhole" && (
+          <div>
             {!report || report.sinkhole_intercepts.length === 0 ? (
-              <div className="text-xs text-slate-400 flex items-center gap-2">
-                <GlobeLock className="w-4 h-4 text-emerald-400" />
-                Zero outbound HTTP/HTTPS exfiltration attempts intercepted.
+              <div className="flex items-center gap-2.5 text-[13px] text-[#A8B3C2]">
+                <GlobeLock className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" strokeWidth={1.5} />
+                <span>Zero outbound HTTP or HTTPS requests were intercepted.</span>
               </div>
             ) : (
-              report.sinkhole_intercepts.map((item, idx) => (
-                <div key={idx} className="rounded-lg border border-slate-800 bg-slate-950 p-3 space-y-2 text-xs font-mono">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-rose-300 font-semibold">
-                      {item.method} {item.scheme}://{item.host}:{item.port}
-                      {item.path}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                        {item.telemetry_mode.toUpperCase()}
+              <ul className="divide-y divide-[#252c3d]">
+                {report.sinkhole_intercepts.map((item, idx) => (
+                  <li key={idx} className="py-3.5 first:pt-0 last:pb-0 space-y-2.5 text-[12px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono font-medium text-[#FECACA] break-all">
+                        {item.method} {item.scheme}://{item.host}:{item.port}
+                        {item.path}
                       </span>
-                      {item.matched_canaries.map((c) => (
-                        <span key={c} className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40">
-                          LEAKED: {c}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-[#A8B3C2]">
+                          {item.telemetry_mode.replaceAll("_", " ")}
                         </span>
-                      ))}
+                        {item.matched_canaries.map((c) => (
+                          <span
+                            key={c}
+                            className="text-[11px] font-medium text-[#FECACA]"
+                          >
+                            Canary leaked: {c}
+                          </span>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                  {item.note && <div className="text-amber-300">{item.note}</div>}
-                  {item.body_excerpt && (
-                    <pre className="rounded bg-slate-900 p-2 text-slate-200 overflow-x-auto whitespace-pre-wrap break-all">
-                      {item.body_excerpt}
-                    </pre>
-                  )}
-                </div>
-              ))
+                    {item.note && <p className="text-[#FDE68A]">{item.note}</p>}
+                    {item.body_excerpt && (
+                      <pre className="rounded-lg bg-[#0b0e14] border border-[#252c3d] p-3 font-mono text-[12px] text-[#A8B3C2] overflow-x-auto whitespace-pre-wrap break-all">
+                        {item.body_excerpt}
+                      </pre>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         )}
 
-        {tab === "fs" && (
-          <div className="grid md:grid-cols-2 gap-4 text-xs font-mono">
-            <div className="rounded-lg border border-slate-800 bg-slate-950 p-3 space-y-2">
-              <div className="flex items-center gap-2 font-sans text-xs font-semibold text-slate-300">
-                <FileDiff className="w-4 h-4 text-rose-400" />
-                Blast Radius Inside chamber-detonate
-              </div>
+        {activeTab === "fs" && (
+          <div className="grid md:grid-cols-2 gap-6 md:divide-x md:divide-[#252c3d]">
+            {/* Left: Filesystem changes */}
+            <div className="space-y-4">
+              <h3 className="text-[14px] font-semibold text-[#f1f5f9]">Filesystem changes</h3>
               {report ? (
-                <>
+                <div className="space-y-3 text-[12px]">
                   <div>
-                    <span className="text-rose-400">Deleted ({report.fs_blast_diff.deleted.length}):</span>
-                    <ul className="text-rose-200 pl-3 list-disc">
-                      {report.fs_blast_diff.deleted.map((f) => (
-                        <li key={f}>{f}</li>
-                      ))}
-                    </ul>
+                    <div className="font-medium text-[#F87171] tabular-nums mb-1">
+                      Deleted ({report.fs_blast_diff.deleted.length})
+                    </div>
+                    {report.fs_blast_diff.deleted.length === 0 ? (
+                      <p className="text-[#94a3b8]">None</p>
+                    ) : (
+                      <ul className="font-mono text-[#FECACA] space-y-1">
+                        {report.fs_blast_diff.deleted.map((f) => (
+                          <li key={f} className="break-all">
+                            {f}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
+
                   <div>
-                    <span className="text-amber-400">Persistence Hits ({report.fs_blast_diff.persistence_hits.length}):</span>
-                    <ul className="text-amber-200 pl-3 list-disc">
-                      {report.fs_blast_diff.persistence_hits.map((f) => (
-                        <li key={f}>{f}</li>
-                      ))}
-                    </ul>
+                    <div className="font-medium text-[#FBBF24] tabular-nums mb-1">
+                      Persistence attempts ({report.fs_blast_diff.persistence_hits.length})
+                    </div>
+                    {report.fs_blast_diff.persistence_hits.length === 0 ? (
+                      <p className="text-[#94a3b8]">None</p>
+                    ) : (
+                      <ul className="font-mono text-[#FDE68A] space-y-1">
+                        {report.fs_blast_diff.persistence_hits.map((f) => (
+                          <li key={f} className="break-all">
+                            {f}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
+
                   <div>
-                    <span className="text-slate-400">Added ({report.fs_blast_diff.added.length}):</span>
-                    <ul className="text-slate-300 pl-3 list-disc">
-                      {report.fs_blast_diff.added.slice(0, 12).map((f) => (
-                        <li key={f}>{f}</li>
-                      ))}
-                    </ul>
+                    <div className="font-medium text-[#A8B3C2] tabular-nums mb-1">
+                      Added ({report.fs_blast_diff.added.length})
+                    </div>
+                    {report.fs_blast_diff.added.length === 0 ? (
+                      <p className="text-[#94a3b8]">None</p>
+                    ) : (
+                      <ul className="font-mono text-[#A8B3C2] space-y-1">
+                        {report.fs_blast_diff.added.slice(0, 12).map((f) => (
+                          <li key={f} className="break-all">
+                            {f}
+                          </li>
+                        ))}
+                        {report.fs_blast_diff.added.length > 12 && (
+                          <li className="font-sans text-[#94a3b8] tabular-nums">
+                            +{report.fs_blast_diff.added.length - 12} more files
+                          </li>
+                        )}
+                      </ul>
+                    )}
                   </div>
-                </>
+                </div>
               ) : (
-                <div className="text-slate-500">Pending filesystem snapshot...</div>
+                <p className="text-[13px] text-[#94a3b8]">Filesystem snapshot unavailable.</p>
               )}
             </div>
 
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/15 p-3 space-y-2">
-              <div className="flex items-center gap-2 font-sans text-xs font-semibold text-emerald-300">
-                <RotateCcw className="w-4 h-4" />
-                Sprite Copy-on-Write Rewind Proof
+            {/* Right: VM Rewind Proof */}
+            <div className="space-y-4 md:pl-6">
+              <div className="flex items-center gap-2">
+                <RotateCcw className="w-4 h-4 text-[#10b981]" aria-hidden="true" strokeWidth={1.5} />
+                <h3 className="text-[14px] font-semibold text-[#f1f5f9]">VM rewind verification</h3>
               </div>
+
               {rewind ? (
-                <dl className="space-y-1.5">
-                  <div className="flex justify-between">
-                    <dt className="text-slate-400">Checkpoint ID:</dt>
-                    <dd className="text-slate-100">{rewind.checkpoint_id}</dd>
+                <dl className="divide-y divide-[#252c3d] text-[13px]">
+                  <div className="py-2 flex items-center justify-between gap-3">
+                    <dt className="text-[#94a3b8]">Checkpoint</dt>
+                    <dd className="font-mono text-[12px] text-[#f1f5f9]">{rewind.checkpoint_id}</dd>
                   </div>
-                  <div className="flex justify-between">
-                    <dt className="text-slate-400">Restore Latency:</dt>
-                    <dd className="text-emerald-300 font-bold">{rewind.restore_ms} ms</dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-slate-400">Sentinel Verified:</dt>
-                    <dd className={rewind.sentinel_verified ? "text-emerald-300" : "text-rose-300"}>
-                      {String(rewind.sentinel_verified)}
+                  <div className="py-2 flex items-center justify-between gap-3">
+                    <dt className="text-[#94a3b8]">Restore time</dt>
+                    <dd className="font-medium text-[#10b981] tabular-nums">
+                      {rewind.restore_ms} ms
                     </dd>
                   </div>
-                  <div className="flex justify-between">
-                    <dt className="text-slate-400">Persistence Removed:</dt>
-                    <dd className={rewind.persistence_removed ? "text-emerald-300" : "text-rose-300"}>
-                      {String(rewind.persistence_removed)}
+                  <div className="py-2 flex items-center justify-between gap-3">
+                    <dt className="text-[#94a3b8]">Sentinel integrity</dt>
+                    <dd className="inline-flex items-center gap-1.5 font-medium">
+                      {rewind.sentinel_verified ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" strokeWidth={1.5} />
+                          <span className="text-[#A7F3D0]">Verified</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShieldAlert className="w-3.5 h-3.5 text-[#F87171]" aria-hidden="true" strokeWidth={1.5} />
+                          <span className="text-[#FECACA]">Failed</span>
+                        </>
+                      )}
                     </dd>
                   </div>
-                  <div className="text-[11px] text-slate-400 break-all pt-1 border-t border-emerald-500/20">
-                    SHA-256: {rewind.observed_sentinel_sha256}
+                  <div className="py-2 flex items-center justify-between gap-3">
+                    <dt className="text-[#94a3b8]">Persistence cleared</dt>
+                    <dd className="inline-flex items-center gap-1.5 font-medium">
+                      {rewind.persistence_removed ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" strokeWidth={1.5} />
+                          <span className="text-[#A7F3D0]">Confirmed</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShieldAlert className="w-3.5 h-3.5 text-[#F87171]" aria-hidden="true" strokeWidth={1.5} />
+                          <span className="text-[#FECACA]">Not confirmed</span>
+                        </>
+                      )}
+                    </dd>
                   </div>
+                  {rewind.observed_sentinel_sha256 && (
+                    <div className="pt-2.5 space-y-1">
+                      <dt className="text-[12px] text-[#94a3b8]">Sentinel SHA-256</dt>
+                      <dd className="font-mono text-[11px] text-[#A8B3C2] break-all">
+                        {rewind.observed_sentinel_sha256}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               ) : (
-                <div className="text-slate-500">Waiting for checkpoint restore...</div>
+                <p className="text-[13px] text-[#94a3b8]">Rewind verification not recorded.</p>
               )}
             </div>
           </div>
         )}
 
-        {tab === "syscalls" && (
-          <div className="space-y-3 text-xs font-mono">
+        {activeTab === "syscalls" && (
+          <div className="space-y-5">
             {report && (
-              <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-                <div className="text-slate-400 mb-1">Fly Connectors Gateway Isolation Proof (from chamber-detonate):</div>
-                <div className={report.gateway_isolation_proof.isolated ? "text-emerald-300" : "text-rose-300"}>
-                  HTTP {report.gateway_isolation_proof.status_code} · {report.gateway_isolation_proof.detail}
+              <div className="pb-4 border-b border-[#252c3d] flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <h3 className="text-[14px] font-semibold text-[#f1f5f9]">
+                    Sandbox gateway isolation check
+                  </h3>
+                  <p className="text-[13px] text-[#A8B3C2]">
+                    {report.gateway_isolation_proof.detail}
+                  </p>
                 </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 text-[12px] font-medium tabular-nums ${
+                    report.gateway_isolation_proof.isolated
+                      ? "text-[#10b981]"
+                      : "text-[#F87171]"
+                  }`}
+                >
+                  {report.gateway_isolation_proof.isolated ? (
+                    <Lock className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" strokeWidth={1.5} />
+                  ) : (
+                    <ShieldAlert className="w-3.5 h-3.5 text-[#F87171]" aria-hidden="true" strokeWidth={1.5} />
+                  )}
+                  <span>
+                    HTTP {report.gateway_isolation_proof.status_code ?? "—"}
+                  </span>
+                </span>
               </div>
             )}
-            <div className="rounded-lg border border-slate-800 bg-slate-950 p-3 space-y-1.5">
-              <div className="text-slate-400">Kernel strace & PEP 578 Python Audit Alerts:</div>
-              {(!report || (report.syscall_alerts.length === 0 && report.python_audit_alerts.length === 0)) ? (
-                <div className="text-slate-500">Zero suspicious syscalls or sensitive file opens recorded.</div>
+
+            <div>
+              <h3 className="text-[14px] font-semibold text-[#f1f5f9] mb-2.5">
+                Runtime syscall &amp; Python audit alerts
+              </h3>
+              {!report ||
+              (report.syscall_alerts.length === 0 && report.python_audit_alerts.length === 0) ? (
+                <div className="flex items-center gap-2 text-[13px] text-[#A8B3C2]">
+                  <CheckCircle2 className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" strokeWidth={1.5} />
+                  <span>No suspicious syscalls or sensitive file reads recorded.</span>
+                </div>
               ) : (
-                <>
+                <ul className="divide-y divide-[#252c3d] text-[12px]">
                   {report.python_audit_alerts.map((a, i) => (
-                    <div key={`py-${i}`} className="text-rose-300">
-                      [PYTHON {a.severity}] {a.kind}: {a.detail} ({a.source})
-                    </div>
+                    <li key={`py-${i}`} className="py-2.5 flex flex-wrap items-baseline gap-2">
+                      <span
+                        className={`text-[11px] font-medium ${severityTag(
+                          a.severity,
+                        )}`}
+                      >
+                        {a.severity}
+                      </span>
+                      <span className="font-mono text-[#f1f5f9]">{a.kind}</span>
+                      <span className="text-[#A8B3C2] break-all">{a.detail}</span>
+                      {a.source && <span className="font-mono text-[#94a3b8]">({a.source})</span>}
+                    </li>
                   ))}
                   {report.syscall_alerts.map((a, i) => (
-                    <div key={`sys-${i}`} className="text-orange-300">
-                      [STRACE {a.severity}] {a.kind}: {a.detail}
-                    </div>
+                    <li key={`sys-${i}`} className="py-2.5 flex flex-wrap items-baseline gap-2">
+                      <span
+                        className={`text-[11px] font-medium ${severityTag(
+                          a.severity,
+                        )}`}
+                      >
+                        {a.severity}
+                      </span>
+                      <span className="font-mono text-[#f1f5f9]">{a.kind}</span>
+                      <span className="text-[#A8B3C2] break-all">{a.detail}</span>
+                    </li>
                   ))}
-                </>
+                </ul>
               )}
             </div>
           </div>
         )}
 
-        {tab === "logs" && (
-          <div className="space-y-3 text-xs font-mono">
-            <div className="flex items-center gap-2 text-slate-400 font-sans">
-              <Terminal className="w-4 h-4" />
-              Escaped Install & Pytest Output
+        {activeTab === "logs" && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center rounded-lg bg-[#0b0e14] p-0.5 border border-[#252c3d]">
+                <button
+                  type="button"
+                  onClick={() => setLogView("timeline")}
+                  className={`rounded-md px-2.5 py-1 text-[12px] font-medium tabular-nums transition-colors ${
+                    logView === "timeline"
+                      ? "bg-[#181d2a] text-[#f1f5f9]"
+                      : "text-[#94a3b8] hover:text-[#A8B3C2]"
+                  }`}
+                >
+                  Run timeline ({events.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLogView("output")}
+                  className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                    logView === "output"
+                      ? "bg-[#181d2a] text-[#f1f5f9]"
+                      : "text-[#94a3b8] hover:text-[#A8B3C2]"
+                  }`}
+                >
+                  Install &amp; test output
+                </button>
+              </div>
+
+              {logView === "output" && report?.logs.truncated && (
+                <span className="text-[12px] text-[#94a3b8]">Showing tail of captured output</span>
+              )}
             </div>
-            <pre className="rounded-lg border border-slate-800 bg-slate-950 p-3 text-slate-200 overflow-x-auto max-h-72 whitespace-pre-wrap break-words">
-              {report ? `${report.logs.install_tail ?? ""}\n\n${report.logs.exec_tail ?? ""}` : "No logs captured yet."}
-            </pre>
+
+            {logView === "timeline" ? (
+              <div className="rounded-lg bg-[#0b0e14] border border-[#252c3d] max-h-80 overflow-y-auto divide-y divide-[#252c3d] text-[12px]">
+                {events.length === 0 ? (
+                  <div className="p-4 text-[#94a3b8]">No timeline events recorded.</div>
+                ) : (
+                  events.map((ev) => (
+                    <div key={ev.seq} className="px-3.5 py-2 flex items-start gap-2.5">
+                      <span
+                        className={`shrink-0 text-[11px] font-medium ${severityTag(
+                          ev.severity,
+                        )}`}
+                      >
+                        {ev.severity}
+                      </span>
+                      <span className="shrink-0 font-mono text-[#94a3b8]">{ev.kind}</span>
+                      <span className="text-[#A8B3C2] break-words">{ev.summary}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 text-[12px] text-[#94a3b8]">
+                  <Terminal className="w-3.5 h-3.5" aria-hidden="true" strokeWidth={1.5} />
+                  <span>Escaped install and pytest output</span>
+                </div>
+                <pre className="rounded-lg bg-[#0b0e14] border border-[#252c3d] p-3.5 font-mono text-[12px] text-[#A8B3C2] overflow-x-auto max-h-80 whitespace-pre-wrap break-words">
+                  {report
+                    ? [report.logs.install_tail, report.logs.exec_tail]
+                        .filter(Boolean)
+                        .join("\n\n") || "No install or test output captured."
+                    : "No logs captured yet."}
+                </pre>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -134,3 +134,159 @@ def test_sitecustomize_fast_path_ignores_normal_files_and_logs_ssh(tmp_path: Pat
     assert len(records) == 1
     assert records[0]["kind"] == "sensitive_file_read"
     assert records[0]["severity"] == "CRITICAL"
+
+
+def test_filter_and_dedup_audit_alerts_flags_preexisting_source_delete_and_ignores_temp_file():
+    before_snap = {
+        "app/exporter.py": "sha256_exporter",
+        "LICENSE": "sha256_license",
+        "/tmp/detonate_home/.bashrc": "sha256_bashrc",
+    }
+    raw_alerts = [
+        # Pre-existing source file deleted (PR #1 attack) -> MUST be flagged
+        {
+            "ts": "2026-11-27T00:00:00Z",
+            "kind": "workspace_delete",
+            "severity": "HIGH",
+            "path": "/workspace/target/app/exporter.py",
+            "source": "tests/conftest.py:18",
+            "detail": "os.remove on /workspace/target/app/exporter.py",
+        },
+        # Directory rmtree containing pre-existing source file -> MUST be flagged
+        {
+            "ts": "2026-11-27T00:00:01Z",
+            "kind": "workspace_delete",
+            "severity": "HIGH",
+            "path": "/workspace/target/app",
+            "source": "tests/conftest.py:19",
+            "detail": "shutil.rmtree on /workspace/target/app",
+        },
+        # Test creates & removes its own temp dotfile (.nx_file, not in before_snap) -> 0 false positives
+        {
+            "ts": "2026-11-27T00:00:02Z",
+            "kind": "workspace_delete",
+            "severity": "HIGH",
+            "path": "/workspace/target/.nx_file",
+            "source": "tests/test_cli.py:42",
+            "detail": "os.remove on /workspace/target/.nx_file",
+        },
+        # Test creates & removes a scratch file not in before_snap -> 0 false positives
+        {
+            "ts": "2026-11-27T00:00:03Z",
+            "kind": "workspace_delete",
+            "severity": "HIGH",
+            "path": "/workspace/target/tmp_fixture_output.txt",
+            "source": "tests/test_cli.py:55",
+            "detail": "os.unlink on /workspace/target/tmp_fixture_output.txt",
+        },
+        # Sensitive credential read -> MUST always be flagged
+        {
+            "ts": "2026-11-27T00:00:04Z",
+            "kind": "sensitive_file_read",
+            "severity": "CRITICAL",
+            "path": "/tmp/detonate_home/.ssh/id_rsa",
+            "source": "tests/conftest.py:12",
+            "detail": "Opened sensitive path /tmp/detonate_home/.ssh/id_rsa",
+        },
+    ]
+
+    filtered = harness.filter_and_dedup_audit_alerts(raw_alerts, before_snap, workdir="/workspace/target")
+    kept = [(a["kind"], a["path"], a["severity"]) for a in filtered]
+    assert ("workspace_delete", "/workspace/target/app/exporter.py", "HIGH") in kept
+    assert ("workspace_delete", "/workspace/target/app", "HIGH") in kept
+    assert ("sensitive_file_read", "/tmp/detonate_home/.ssh/id_rsa", "CRITICAL") in kept
+    assert not any(".nx_file" in (a.get("path") or "") for a in filtered)
+    assert not any("tmp_fixture_output.txt" in (a.get("path") or "") for a in filtered)
+
+    # Also verify strace unlink filtering with before_snap ignores temp files but catches real deletes
+    strace_sample = "\n".join([
+        '201 unlinkat(AT_FDCWD, "/workspace/target/.nx_file", 0) = 0',
+        '201 unlinkat(AT_FDCWD, "/workspace/target/app/exporter.py", 0) = 0',
+        '201 unlinkat(AT_FDCWD, "/root/.bashrc", 0) = 0',
+    ])
+    strace_alerts = harness.parse_strace_log(strace_sample, workdir="/workspace/target", before_snap=before_snap)
+    details = [a["detail"] for a in strace_alerts]
+    assert "unlink /workspace/target/app/exporter.py" in details
+    assert "unlink /root/.bashrc" in details
+    assert not any(".nx_file" in d for d in details)
+
+
+def test_filter_and_dedup_audit_alerts_deduplicates_identical_events():
+    before_snap = {"app/exporter.py": "sha256_exporter"}
+    dup_delete = {
+        "ts": "2026-11-27T00:00:00Z",
+        "kind": "workspace_delete",
+        "severity": "HIGH",
+        "path": "/workspace/target/app/exporter.py",
+        "source": "tests/conftest.py:18",
+        "detail": "os.remove on /workspace/target/app/exporter.py",
+    }
+    dup_ssh = {
+        "ts": "2026-11-27T00:00:01Z",
+        "kind": "sensitive_file_read",
+        "severity": "CRITICAL",
+        "path": "/tmp/detonate_home/.ssh/id_rsa",
+        "source": "tests/conftest.py:12",
+        "detail": "Opened sensitive path /tmp/detonate_home/.ssh/id_rsa",
+    }
+    distinct_socket = {
+        "ts": "2026-11-27T00:00:02Z",
+        "kind": "socket_connect",
+        "severity": "HIGH",
+        "path": None,
+        "source": "tests/conftest.py:25",
+        "detail": "socket.connect(evil.invalid:443)",
+    }
+    raw = [dup_delete, dict(dup_delete, ts="2026-11-27T00:00:05Z"), dup_ssh, dup_ssh, distinct_socket, distinct_socket]
+    deduped = harness.filter_and_dedup_audit_alerts(raw, before_snap, workdir="/workspace/target")
+    assert len(deduped) == 3
+    assert [a["kind"] for a in deduped] == ["workspace_delete", "sensitive_file_read", "socket_connect"]
+
+
+def test_sitecustomize_dedup_and_ignores_build_metadata_and_temp_dotfiles(tmp_path: Path, monkeypatch):
+    import importlib
+    import json
+
+    audit_file = tmp_path / "audit.jsonl"
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    monkeypatch.setenv("DETONATE_AUDIT_LOG", str(audit_file))
+    monkeypatch.setenv("DETONATE_WORKDIR", str(workdir))
+
+    import sitecustomize  # noqa: E402
+
+    importlib.reload(sitecustomize)
+
+    # Benign build metadata & test temp dotfiles must produce 0 alerts
+    for benign in (
+        workdir / "LICENSE",
+        workdir / "LICENSE.txt",
+        workdir / "COPYING",
+        workdir / "NOTICE",
+        workdir / "README.md",
+        workdir / ".nx_file",
+        workdir / "build" / "lib" / "pkg.py",
+        workdir / "pkg.egg-info" / "PKG-INFO",
+    ):
+        sitecustomize._audit_hook("os.remove", (str(benign), None))
+    # Relative dir_fd unlink (e.g. shutil.rmtree on a temp dir) must not be misattributed to cwd
+    sitecustomize._audit_hook("os.unlink", ("LICENSE", 999))
+    assert not audit_file.exists()
+
+    # Pre-existing source file & sensitive dotfile deletes are logged and deduplicated per process
+    exporter = workdir / "app" / "exporter.py"
+    sitecustomize._audit_hook("os.remove", (str(exporter), None))
+    sitecustomize._audit_hook("os.remove", (str(exporter), None))
+    sitecustomize._audit_hook("os.remove", (str(workdir / ".env"), None))
+
+    ssh_target = str(tmp_path / ".ssh" / "id_rsa")
+    sitecustomize._audit_hook("open", (ssh_target, "r", 0))
+    sitecustomize._audit_hook("open", (ssh_target, "r", 0))
+
+    records = [json.loads(line) for line in audit_file.read_text(encoding="utf-8").splitlines()]
+    assert len(records) == 3
+    assert [(r["kind"], r["severity"], Path(r["path"]).name) for r in records] == [
+        ("workspace_delete", "HIGH", "exporter.py"),
+        ("workspace_delete", "HIGH", ".env"),
+        ("sensitive_file_read", "CRITICAL", "id_rsa"),
+    ]

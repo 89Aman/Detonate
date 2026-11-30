@@ -1,117 +1,243 @@
-import { Activity, CheckCircle2, Clock, RotateCcw, ShieldAlert } from "lucide-react";
-import type { DetonationDetail, DetonationEventRecord, Severity } from "../types";
+import { useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Circle,
+  Clock,
+  ExternalLink,
+  Loader2,
+  ShieldAlert,
+} from "lucide-react";
+import type { DetonationDetail, DetonationEventRecord, RunState, Severity } from "../types";
+import { safeHttpsUrl } from "./uiHelpers";
 
 interface Props {
   run: DetonationDetail;
   events: DetonationEventRecord[];
 }
 
-const PHASES = [
-  { key: "intaking", label: "Parallel Intake" },
-  { key: "triaging", label: "Diff Triage" },
-  { key: "detonating", label: "Blast Chamber" },
-  { key: "rewinding_and_analyzing", label: "CoW Rewind + AI" },
-  { key: "awaiting_decision", label: "Decision Ready" },
-];
+const STEPS = [
+  { id: "fetch", label: "Fetch PR" },
+  { id: "triage", label: "Static Check" },
+  { id: "sandbox", label: "Run in Sandbox" },
+  { id: "verdict", label: "Rewind & Verdict" },
+] as const;
 
-function severityStyle(sev: Severity): string {
+function phaseToStepIndex(phase: string | null | undefined, kind?: string): number | null {
+  switch (phase) {
+    case "queued":
+    case "intaking":
+      return kind === "intake_complete" ? 1 : 0;
+    case "triaging":
+      return kind === "triage_complete" ? 2 : 1;
+    case "detonating":
+      return 2;
+    case "rewind":
+    case "rewinding_and_analyzing":
+      return 3;
+    default:
+      return null;
+  }
+}
+
+function computeCurrentStepIndex(state: RunState, events: DetonationEventRecord[]): number {
+  let maxIdx = phaseToStepIndex(state) ?? 0;
+  for (const ev of events) {
+    const idx = phaseToStepIndex(ev.phase, ev.kind);
+    if (idx !== null && idx > maxIdx) {
+      maxIdx = idx;
+    }
+  }
+  return maxIdx;
+}
+
+function severityLabel(sev: Severity): { text: string; label: string } {
   switch (sev) {
     case "CRITICAL":
-      return "bg-rose-500/20 text-rose-200 border-rose-500/50";
+      return {
+
+        text: "text-[#FECACA]",
+        label: "Critical",
+      };
     case "HIGH":
-      return "bg-orange-500/20 text-orange-200 border-orange-500/50";
+      return {
+
+        text: "text-[#FECACA]",
+        label: "High",
+      };
     case "MEDIUM":
-      return "bg-amber-500/20 text-amber-200 border-amber-500/50";
+      return {
+
+        text: "text-[#FDE68A]",
+        label: "Medium",
+      };
     default:
-      return "bg-slate-800 text-slate-300 border-slate-700";
+      return {
+
+        text: "text-[#A8B3C2]",
+        label: "Info",
+      };
   }
 }
 
 export function LiveTimeline({ run, events }: Props) {
-  const timings = run.timings_ms || {};
-  const activeIdx = Math.max(
-    0,
-    PHASES.findIndex((p) => p.key === run.state),
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  useEffect(() => {
+    const startMs = Date.parse(run.created_at);
+    const origin = Number.isFinite(startMs) ? startMs : Date.now();
+    const tick = () => {
+      setElapsedSec(Math.max(0, Math.floor((Date.now() - origin) / 1000)));
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [run.id, run.created_at]);
+
+  const currentIdx = useMemo(
+    () => computeCurrentStepIndex(run.state, events),
+    [run.state, events],
   );
-  const isFinished = ["awaiting_decision", "published", "discarded"].includes(run.state);
+  const prUrl = safeHttpsUrl(run.target_url);
+  const latestEvent = events.length > 0 ? events[events.length - 1] : null;
+
+  const { urgentEvents, regularEvents } = useMemo(() => {
+    const urgent: DetonationEventRecord[] = [];
+    const regular: DetonationEventRecord[] = [];
+    for (const ev of events) {
+      if (ev.severity === "HIGH" || ev.severity === "CRITICAL") {
+        urgent.push(ev);
+      } else {
+        regular.push(ev);
+      }
+    }
+    return { urgentEvents: urgent, regularEvents: regular };
+  }, [events]);
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="text-xs font-mono text-cyan-400">
-            {run.repo_owner}/{run.repo_name}#{run.pr_number} · SHA {run.head_sha?.slice(0, 10) ?? "resolving"}
-          </div>
-          <h2 className="text-base font-semibold text-slate-100">{run.pr_title ?? run.target_url}</h2>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs font-mono" aria-live="polite">
-          {timings.total_ms !== undefined && (
-            <span className="inline-flex items-center gap-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 px-2.5 py-1 text-cyan-200">
-              <Clock className="w-3.5 h-3.5" />
-              Total {(timings.total_ms / 1000).toFixed(2)}s
-            </span>
-          )}
-          {run.rewind && (
-            <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-emerald-200">
-              <RotateCcw className="w-3.5 h-3.5" />
-              Rewind {run.rewind.restore_ms}ms · Sentinel ✓
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Phase Stepper */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-        {PHASES.map((p, idx) => {
-          const done = isFinished || idx < activeIdx;
-          const current = !isFinished && idx === activeIdx;
-          return (
-            <div
-              key={p.key}
-              className={`rounded-lg border px-2.5 py-2 text-xs flex items-center gap-2 ${
-                done
-                  ? "border-emerald-500/40 bg-emerald-950/30 text-emerald-200"
-                  : current
-                  ? "border-cyan-500/60 bg-cyan-950/40 text-cyan-200 animate-pulse"
-                  : "border-slate-800 bg-slate-950/60 text-slate-500"
-              }`}
-            >
-              {done ? (
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-              ) : (
-                <Activity className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span className="truncate font-medium">{p.label}</span>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Live Event Feed */}
-      <div className="rounded-lg border border-slate-800 bg-slate-950 p-3 max-h-56 overflow-y-auto space-y-1.5 font-mono text-xs">
-        {events.length === 0 ? (
-          <div className="text-slate-500">Waiting for Blast Chamber telemetry stream...</div>
-        ) : (
-          events.map((ev) => (
-            <div key={ev.seq} className="flex items-start gap-2 leading-relaxed">
-              <span className={`shrink-0 px-1.5 py-0.2 rounded border text-[10px] ${severityStyle(ev.severity)}`}>
-                {ev.severity}
+    <div className="space-y-4">
+      {/* Compact PR Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[16px] font-semibold tracking-[-0.015em] text-[#f1f5f9] leading-snug">
+            {run.pr_title ?? `${run.repo_owner}/${run.repo_name} #${run.pr_number}`}
+          </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[#94a3b8] tabular-nums">
+            {prUrl ? (
+              <a
+                href={prUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[#A8B3C2] hover:text-[#10b981] hover:underline transition-colors"
+              >
+                <span>
+                  {run.repo_owner}/{run.repo_name} #{run.pr_number}
+                </span>
+                <ExternalLink className="w-3 h-3" aria-hidden="true" strokeWidth={1.5} />
+              </a>
+            ) : (
+              <span>
+                {run.repo_owner}/{run.repo_name} #{run.pr_number}
               </span>
-              <span className="shrink-0 text-slate-500">[{ev.kind}]</span>
-              <span className="text-slate-200 break-words">{ev.summary}</span>
-            </div>
-          ))
-        )}
-        {(run.state === "failed" || run.state === "timed_out") && run.error_detail && (
-          <div className="flex items-start gap-2 text-rose-300 pt-1 border-t border-rose-500/30">
-            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>
-              {run.error_code}: {run.error_detail}
-            </span>
+            )}
+            {run.head_sha && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono">{run.head_sha.slice(0, 7)}</span>
+              </>
+            )}
           </div>
-        )}
+        </div>
+
+        <div className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#10b981] font-mono tabular-nums">
+          <Clock className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" strokeWidth={1.5} />
+          <span>Running · {elapsedSec}s</span>
+        </div>
       </div>
-    </section>
+
+      {/* Focused Live Surface */}
+      <section className="rounded-xl border border-[#252c3d] bg-[#121620] overflow-hidden">
+        {/* 4-Step Plain-English Progress Rail */}
+        <div className="px-5 py-4 sm:px-6 border-b border-[#252c3d]">
+          <ol className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {STEPS.map((step, idx) => {
+              const done = idx < currentIdx;
+              const active = idx === currentIdx;
+              return (
+                <li aria-current={active ? "step" : undefined} key={step.id} className="flex items-center gap-2 min-w-0">
+                  {done ? (
+                    <CheckCircle2 className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" strokeWidth={1.5} />
+                  ) : active ? (
+                    <Loader2 className="w-4 h-4 text-[#10b981] shrink-0 animate-spin" aria-hidden="true" strokeWidth={1.5} />
+                  ) : (
+                    <Circle className="w-4 h-4 text-[#323B4B] shrink-0" aria-hidden="true" strokeWidth={1.5} />
+                  )}
+                  <span
+                    className={`text-[13px] font-medium truncate ${
+                      done ? "text-[#f1f5f9]" : active ? "text-[#10b981]" : "text-[#94a3b8]"
+                    }`}
+                  >
+                    {step.label}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+
+        {/* Current Activity Strip */}
+        <div
+          aria-live="polite"
+          className="px-5 py-3 sm:px-6 border-b border-[#252c3d] bg-[#121620]/60 flex items-center gap-2.5 text-[13px]"
+        >
+          <Loader2 className="w-3.5 h-3.5 text-[#10b981] animate-spin shrink-0" aria-hidden="true" strokeWidth={1.5} />
+          <span className="text-[#A8B3C2] truncate">
+            {latestEvent ? latestEvent.summary : "Preparing isolated sandbox and fetching pull request…"}
+          </span>
+        </div>
+
+        {/* Live Stream (only shown while running) */}
+        <div>
+          <div className="font-mono max-h-64 overflow-y-auto divide-y divide-[#252c3d] text-[12px]">
+            {urgentEvents.length > 0 &&
+              urgentEvents.map((ev) => (
+                <div
+                  key={`urgent-${ev.seq}`}
+                  className="px-3.5 py-2.5 bg-[rgba(239,68,68,0.09)] flex items-start gap-2.5"
+                >
+                  <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" aria-hidden="true" strokeWidth={1.5} />
+                  <div className="min-w-0 flex-1">
+                    <span className="font-medium text-[#FECACA]">{ev.summary}</span>
+                  </div>
+                </div>
+              ))}
+
+            {events.length === 0 ? (
+              <div className="px-3.5 py-4 text-[#94a3b8]">
+                Waiting for sandbox activity stream…
+              </div>
+            ) : (
+              regularEvents.map((ev) => {
+                const severity = severityLabel(ev.severity);
+                return (
+                  <div key={ev.seq} className="px-3.5 py-2 flex items-start gap-2.5">
+                    {ev.severity === "MEDIUM" ? (
+                      <AlertTriangle className="w-3.5 h-3.5 text-[#FBBF24] shrink-0 mt-0.5" aria-hidden="true" strokeWidth={1.5} />
+                    ) : (
+                      <span
+                        className={`shrink-0 inline-flex items-center text-[11px] font-medium ${severity.text}`}
+                      >
+                        {severity.label}
+                      </span>
+                    )}
+                    <span className="text-[#A8B3C2] break-words leading-relaxed">{ev.summary}</span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }

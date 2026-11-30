@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Shield } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { DetonateLogo } from "./components/DetonateLogo";
 import { api, ApiError, subscribeEvents } from "./lib/api";
 import type {
   DetonationDetail,
@@ -8,12 +9,13 @@ import type {
   HealthStatus,
   InboxItem,
 } from "./types";
-import { ApprovalPanel } from "./components/ApprovalPanel";
 import { ForensicTabs } from "./components/ForensicTabs";
 import { InboxAndLauncher } from "./components/InboxAndLauncher";
 import { LiveTimeline } from "./components/LiveTimeline";
 import { OwnerLogin } from "./components/OwnerLogin";
 import { SecurityBanner } from "./components/SecurityBanner";
+import { VerdictHero } from "./components/VerdictHero";
+import { isRunActive, type EvidenceTabId } from "./components/uiHelpers";
 
 export default function App() {
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -23,7 +25,31 @@ export default function App() {
   const [activeRun, setActiveRun] = useState<DetonationDetail | null>(null);
   const [events, setEvents] = useState<DetonationEventRecord[]>([]);
   const [launching, setLaunching] = useState(false);
+  const [refreshingInbox, setRefreshingInbox] = useState(false);
+  const [activeEvidenceTab, setActiveEvidenceTab] = useState<EvidenceTabId>("findings");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [readyUrl, setReadyUrl] = useState("");
+  const [readyError, setReadyError] = useState("");
+
+  const drawerRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const drawer = drawerRef.current;
+    drawer?.showModal();
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMobileNavOpen(false);
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => {
+      desktop.removeEventListener("change", closeOnDesktop);
+      drawer?.close();
+    };
+  }, [mobileNavOpen]);
+
   const unsubRef = useRef<(() => void) | null>(null);
+  const [evidenceJump, setEvidenceJump] = useState({ sequence: 0, output: false });
+  const evidenceSectionRef = useRef<HTMLDivElement | null>(null);
 
   const loadRun = useCallback(async (id: string) => {
     const detail = await api.getDetonation(id);
@@ -32,27 +58,27 @@ export default function App() {
     return detail;
   }, []);
 
-  const refreshDashboard = useCallback(
-    async (forceInbox = false) => {
-      try {
-        const [h, runs, inb] = await Promise.all([
-          api.getHealth(),
-          api.listDetonations(),
-          api.getInbox(forceInbox).catch(() => [] as InboxItem[]),
-        ]);
-        setHealth(h);
-        setRecentRuns(runs);
-        setInbox(inb);
-        return runs;
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          setAuthed(false);
-        }
-        return [];
+  const refreshDashboard = useCallback(async (forceInbox = false) => {
+    if (forceInbox) setRefreshingInbox(true);
+    try {
+      const [h, runs, inb] = await Promise.all([
+        api.getHealth(),
+        api.listDetonations(),
+        api.getInbox(forceInbox).catch(() => [] as InboxItem[]),
+      ]);
+      setHealth(h);
+      setRecentRuns(runs);
+      setInbox(inb);
+      return runs;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setAuthed(false);
       }
-    },
-    [],
-  );
+      return [];
+    } finally {
+      if (forceInbox) setRefreshingInbox(false);
+    }
+  }, []);
 
   const attachStream = useCallback(
     (id: string) => {
@@ -83,7 +109,7 @@ export default function App() {
         const initialId = params.get("run") || runs[0]?.id;
         if (initialId) {
           const detail = await loadRun(initialId);
-          if (!["awaiting_decision", "published", "discarded", "failed", "timed_out"].includes(detail.state)) {
+          if (isRunActive(detail.state)) {
             attachStream(initialId);
           }
         }
@@ -102,7 +128,10 @@ export default function App() {
     setAuthed(true);
     const runs = await refreshDashboard(true);
     if (runs[0]?.id) {
-      await loadRun(runs[0].id);
+      const detail = await loadRun(runs[0].id);
+      if (isRunActive(detail.state)) {
+        attachStream(runs[0].id);
+      }
     }
   };
 
@@ -117,6 +146,8 @@ export default function App() {
     try {
       const created = await api.startDetonation(url, allowFallback);
       setEvents([]);
+      setActiveEvidenceTab("findings");
+      setMobileNavOpen(false);
       await loadRun(created.id);
       attachStream(created.id);
       void refreshDashboard(false);
@@ -126,8 +157,10 @@ export default function App() {
   };
 
   const handleSelectRun = async (id: string) => {
+    setActiveEvidenceTab("findings");
+    setMobileNavOpen(false);
     const detail = await loadRun(id);
-    if (!["awaiting_decision", "published", "discarded", "failed", "timed_out"].includes(detail.state)) {
+    if (isRunActive(detail.state)) {
       attachStream(id);
     } else {
       unsubRef.current?.();
@@ -150,10 +183,30 @@ export default function App() {
     void refreshDashboard(false);
   };
 
+  const handleJumpToEvidence = (tab: EvidenceTabId) => {
+    setEvidenceJump(prev => ({ sequence: prev.sequence + 1, output: tab === "logs" }));
+    setActiveEvidenceTab(tab);
+    evidenceSectionRef.current?.scrollIntoView({ block: "nearest" });
+  };
+
+  const handleReadySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!readyUrl.trim()) return;
+    setReadyError("");
+    try {
+      await handleLaunch(readyUrl.trim(), false);
+      setReadyUrl("");
+    } catch (err) {
+      setReadyError(
+        err instanceof Error ? err.message : "Could not start scan. Check the PR URL and try again.",
+      );
+    }
+  };
+
   if (authed === null) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#090d16] text-slate-400 text-sm">
-        Connecting to Detonate Control...
+      <div className="min-h-screen flex items-center justify-center bg-[#0b0e14] text-[#94a3b8] text-[13px]">
+        Loading pull request queue…
       </div>
     );
   }
@@ -162,40 +215,140 @@ export default function App() {
     return <OwnerLogin onLogin={handleLogin} />;
   }
 
+  const running = activeRun ? isRunActive(activeRun.state) : false;
+
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-100 flex flex-col">
-      <SecurityBanner health={health} onLogout={handleLogout} />
+    <div className="min-h-screen bg-[#0b0e14] text-[#f1f5f9] flex flex-col">
+      <SecurityBanner
+        health={health}
+        onLogout={handleLogout}
+        mobileNavOpen={mobileNavOpen}
+        onToggleMobileNav={() => setMobileNavOpen((prev) => !prev)}
+      />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 lg:p-6 grid lg:grid-cols-[340px_1fr] gap-5 items-start">
-        <InboxAndLauncher
-          inbox={inbox}
-          recentRuns={recentRuns}
-          activeId={activeRun?.id ?? null}
-          launching={launching}
-          onRefreshInbox={() => void refreshDashboard(true)}
-          onLaunch={handleLaunch}
-          onSelectRun={handleSelectRun}
-        />
+      {/* Mobile Rail Drawer (<1024px) */}
+      {mobileNavOpen && (
+        <dialog
+          ref={drawerRef}
+          aria-label="Pull request sidebar"
+          className="pr-drawer"
+          onCancel={() => setMobileNavOpen(false)}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setMobileNavOpen(false);
+          }}
+        >
+          <div className="relative z-10 w-[288px] max-w-[85vw] h-full flex flex-col bg-[#0f131b]">
+            <div className="h-12 px-3.5 border-b border-[#252c3d] flex items-center justify-between">
+              <span className="text-[14px] font-semibold text-[#f1f5f9]">Pull requests</span>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="Close pull request sidebar"
+                className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-[#A8B3C2] hover:text-[#f1f5f9] hover:bg-[#181d2a]"
+              >
+                <X className="w-4 h-4" aria-hidden="true" strokeWidth={1.5} />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0">
+              <InboxAndLauncher
+                inbox={inbox}
+                recentRuns={recentRuns}
+                activeId={activeRun?.id ?? null}
+                launching={launching}
+                refreshingInbox={refreshingInbox}
+                onRefreshInbox={() => void refreshDashboard(true)}
+                onLaunch={handleLaunch}
+                onSelectRun={handleSelectRun}
+              />
+            </div>
+          </div>
+        </dialog>
+      )}
 
-        <div className="space-y-4 min-w-0">
-          {activeRun ? (
-            <>
-              <LiveTimeline run={activeRun} events={events} />
-              <ForensicTabs run={activeRun} />
-              <ApprovalPanel run={activeRun} onApprove={handleApprove} />
-            </>
-          ) : (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-10 text-center space-y-3">
-              <Shield className="w-10 h-10 text-cyan-400 mx-auto" />
-              <h2 className="text-lg font-semibold text-slate-100">Blast Chamber Ready</h2>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
-                Pick a pull request from your GitHub PR Review Inbox or paste any public Python PR URL on the left to
-                detonate inside isolated `chamber-detonate`.
+      {/* Main Two-Pane Shell */}
+      <div className="flex-1 w-full grid lg:grid-cols-[288px_1fr] min-h-[calc(100vh-48px)]">
+        <div className="hidden lg:block min-h-0">
+          <InboxAndLauncher
+            inbox={inbox}
+            recentRuns={recentRuns}
+            activeId={activeRun?.id ?? null}
+            launching={launching}
+            refreshingInbox={refreshingInbox}
+            onRefreshInbox={() => void refreshDashboard(true)}
+            onLaunch={handleLaunch}
+            onSelectRun={handleSelectRun}
+          />
+        </div>
+
+        <main className="workspace min-w-0">
+          {!activeRun ? (
+            <div className="min-h-[65vh] flex flex-col items-center justify-center text-center px-4">
+              <DetonateLogo className="w-9 h-9 text-[#f1f5f9] mb-4" />
+              <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#f1f5f9] leading-tight">
+                Inspect a pull request
+              </h1>
+              <p className="mt-2 text-[14px] text-[#A8B3C2] leading-[1.55] max-w-[52ch]">
+                Runs the PR in an isolated sandbox, checks for data theft or tampering, then rewinds
+                the VM.
+              </p>
+
+              <form onSubmit={handleReadySubmit} className="mt-6 w-full max-w-lg space-y-2.5">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={readyUrl}
+                    onChange={(e) => setReadyUrl(e.target.value)}
+                    placeholder="https://github.com/owner/repo/pull/123"
+                    aria-label="GitHub pull request URL"
+                    required
+                    className="min-w-0 flex-1 rounded-lg border border-[#252c3d] hover:border-[#323B4B] focus:border-[#10b981] focus:outline-none bg-[#0b0e14] px-3 py-2 text-[13px] font-mono text-[#f1f5f9] transition-colors"
+                  />
+                  <button
+                    type="submit"
+                    disabled={launching || !readyUrl.trim()}
+                    className="shrink-0 rounded-lg bg-[#f1f5f9] hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#0b0e14] font-medium px-4 py-2 text-[14px] transition-colors"
+                  >
+                    {launching ? "Starting…" : "Scan PR"}
+                  </button>
+                </div>
+                {readyError && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-[rgba(248,113,113,0.28)] bg-[rgba(239,68,68,0.09)] px-3 py-2 text-[12px] text-[#FECACA] text-left"
+                  >
+                    {readyError}
+                  </div>
+                )}
+              </form>
+
+              <p className="mt-4 text-[12px] text-[#94a3b8]">
+                Or choose a pull request from your inbox.
               </p>
             </div>
+          ) : running ? (
+            <LiveTimeline run={activeRun} events={events} />
+          ) : (
+            <div className="space-y-5">
+              <VerdictHero
+                run={activeRun}
+                launching={launching}
+                onRerun={() => void handleLaunch(activeRun.target_url, activeRun.allow_pypi_fallback)}
+                onSelectEvidenceTab={handleJumpToEvidence}
+                onApprove={handleApprove}
+              />
+
+              <div ref={evidenceSectionRef}>
+                <ForensicTabs key={activeRun.id + evidenceJump.sequence} initialOutput={evidenceJump.output}
+                  run={activeRun}
+                  events={events}
+                  activeTab={activeEvidenceTab}
+                  onTabChange={setActiveEvidenceTab}
+                />
+              </div>
+            </div>
           )}
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

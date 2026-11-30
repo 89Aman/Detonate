@@ -12,7 +12,19 @@ import sys
 import tarfile
 from pathlib import Path
 
-from sprites import SpritesClient
+import sprites.websocket as _sprites_ws
+from sprites import SpritesClient, URLSettings
+
+# Give cold-starting Sprites more than websockets' 10s default open_timeout.
+_orig_ws_connect = _sprites_ws.connect
+
+
+def _ws_connect_with_timeout(*args, **kwargs):
+    kwargs.setdefault("open_timeout", 60.0)
+    return _orig_ws_connect(*args, **kwargs)
+
+
+_sprites_ws.connect = _ws_connect_with_timeout
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 BACKEND_DIR = ROOT_DIR / "backend"
@@ -24,6 +36,8 @@ CTRL_ENV_KEYS = (
     "PRISTINE_BASE_CHECKPOINT_ID",
     "PRISTINE_SENTINEL_SHA256",
     "GITHUB_CONNECTION_ID",
+    "GITHUB_APP_ID",
+    "GITHUB_APP_PRIVATE_KEY",
     "OPENROUTER_CONNECTION_ID",
     "OPENROUTER_MODEL",
     "SPRITES_GATEWAY_BASE",
@@ -38,6 +52,15 @@ CTRL_ENV_KEYS = (
 def load_dotenv(path: Path) -> None:
     if not path.exists():
         return
+    try:
+        from dotenv import dotenv_values
+
+        for k, v in dotenv_values(path).items():
+            if v is not None:
+                os.environ.setdefault(k, v)
+        return
+    except ImportError:
+        pass
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -93,34 +116,50 @@ def main() -> int:
         print("Warning: frontend/dist not found; deploying API-only until `npm run build` runs.")
 
     ctrl_name = os.environ.get("CTRL_SPRITE_NAME", "ctrl-detonate")
-    client = SpritesClient(token)
+    client = SpritesClient(token, timeout=120.0)
     try:
         ctrl = client.sprite(ctrl_name)
         bundle = build_bundle_tar()
         print(f"[deploy] Uploading {len(bundle) / 1024:.1f} KB bundle to {ctrl_name}...")
 
         fs = ctrl.filesystem("/")
-        ctrl.run("bash", "-lc", "mkdir -p /opt/detonate-control /var/lib/detonate", capture_output=True, check=True)
-        fs.path("/tmp/detonate-control-bundle.tar.gz").write_bytes(bundle)
+        ctrl.run("bash", "-c", "sudo mkdir -p /opt/detonate-control /var/lib/detonate && sudo chown -R $(id -u):$(id -g) /opt/detonate-control /var/lib/detonate", capture_output=True, check=True)
+        for attempt in range(2):
+            try:
+                fs.path("/tmp/detonate-control-bundle.tar.gz").write_bytes(bundle)
+                break
+            except Exception:
+                if attempt == 1:
+                    raise
 
         setup_sh = r"""
 set -euo pipefail
+export PATH="/.sprite/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 tar -xzf /tmp/detonate-control-bundle.tar.gz -C /opt/detonate-control
 rm -f /tmp/detonate-control-bundle.tar.gz
-if ! command -v uv >/dev/null 2>&1; then
-  curl -LsSf https://astral.sh/uv/install.sh | sh
-fi
-UV_BIN="$(command -v uv || echo "$HOME/.local/bin/uv")"
+UV_BIN="$(command -v uv || echo "/.sprite/bin/uv")"
 cd /opt/detonate-control/backend
 "$UV_BIN" sync --no-dev
 """
-        ctrl.run("bash", "-lc", setup_sh, capture_output=True, check=True, timeout=180.0)
+        ctrl.run("bash", "-c", setup_sh, capture_output=True, check=True, timeout=180.0)
 
         service_env = {k: os.environ[k] for k in CTRL_ENV_KEYS if os.environ.get(k)}
+        pem_val = service_env.get("GITHUB_APP_PRIVATE_KEY", "").strip()
+        if pem_val and not pem_val.startswith("-----") and Path(pem_val).is_file():
+            service_env["GITHUB_APP_PRIVATE_KEY"] = Path(pem_val).read_text(encoding="utf-8")
         service_env["SQLITE_PATH"] = "/var/lib/detonate/detonate.db"
         service_env["FRONTEND_DIST_DIR"] = "/opt/detonate-control/frontend/dist"
 
         print("[deploy] Registering persistent Sprite HTTP service 'detonate-web' (port 8000)...")
+        try:
+            for _ in ctrl.stop_service("detonate-web"):
+                pass
+        except Exception:
+            pass
+        try:
+            ctrl.delete_service("detonate-web")
+        except Exception:
+            pass
         for msg in ctrl.create_service(
             service_name="detonate-web",
             cmd="/opt/detonate-control/backend/.venv/bin/uvicorn",
@@ -129,9 +168,12 @@ cd /opt/detonate-control/backend
             env=service_env,
             dir="/opt/detonate-control/backend",
         ):
-            if msg.error:
-                raise RuntimeError(f"Service deploy error: {msg.error}")
+            if msg.type == "error":
+                raise RuntimeError(f"Service deploy error: {msg.data}")
+            if msg.data:
+                print(f"  [service:{msg.type}] {msg.data}")
 
+        ctrl.update_url_settings(URLSettings(auth="public"))
         info = client.get_sprite(ctrl_name)
         print(f"[deploy] Deployed successfully! Sprite URL: {getattr(info, 'url', 'check `sprite info ctrl-detonate`')}")
     finally:

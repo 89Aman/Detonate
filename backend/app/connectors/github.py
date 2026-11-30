@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import time
+from pathlib import Path
 from typing import Any
 
 import httpx
+import jwt
 
 from app.config import Settings
 from app.models import InboxItem, PrBundle, PrFilePatch
@@ -150,8 +152,63 @@ class GitHubConnector:
                     )
         return bytes(buf)
 
+    def _resolve_app_private_key(self) -> str:
+        raw = self.settings.github_app_private_key.strip()
+        if not raw.startswith("-----") and Path(raw).is_file():
+            return Path(raw).read_text(encoding="utf-8")
+        return raw.replace("\\n", "\n")
+
+    async def _get_app_installation_token(self, owner: str, repo: str) -> str:
+        now = int(time.time())
+        app_jwt = jwt.encode(
+            {"iat": now - 60, "exp": now + 540, "iss": self.settings.github_app_id},
+            self._resolve_app_private_key(),
+            algorithm="RS256",
+        )
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {app_jwt}",
+            "User-Agent": "detonate-ctrl/1.0",
+        }
+        inst = await self.http.get(f"https://api.github.com/repos/{owner}/{repo}/installation", headers=headers)
+        if inst.status_code >= 400:
+            raise GitHubConnectorError(
+                f"GitHub App installation lookup returned HTTP {inst.status_code}: {inst.text[:300]}",
+                status_code=502 if inst.status_code >= 500 else inst.status_code,
+            )
+        inst_id = inst.json()["id"]
+        tok = await self.http.post(
+            f"https://api.github.com/app/installations/{inst_id}/access_tokens",
+            headers=headers,
+        )
+        if tok.status_code >= 400:
+            raise GitHubConnectorError(
+                f"GitHub App token exchange returned HTTP {tok.status_code}: {tok.text[:300]}",
+                status_code=502 if tok.status_code >= 500 else tok.status_code,
+            )
+        return str(tok.json()["token"])
+
     async def post_pr_comment(self, owner: str, repo: str, pr_number: int, markdown: str) -> tuple[int, str]:
         """Post forensic audit comment ONLY after explicit owner approval."""
+        if self.settings.github_app_id and self.settings.github_app_private_key:
+            token = await self._get_app_installation_token(owner, repo)
+            resp = await self.http.post(
+                f"https://api.github.com/repos/{owner}/{repo}/issues/{pr_number}/comments",
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "Authorization": f"Bearer {token}",
+                    "User-Agent": "detonate-ctrl/1.0",
+                },
+                json={"body": markdown},
+            )
+            if resp.status_code >= 400:
+                raise GitHubConnectorError(
+                    f"GitHub App comment POST returned HTTP {resp.status_code}: {resp.text[:300]}",
+                    status_code=502 if resp.status_code >= 500 else resp.status_code,
+                )
+            data = resp.json()
+            return int(data["id"]), str(data["html_url"])
+
         resp = await self._request(
             "POST",
             f"/repos/{owner}/{repo}/issues/{pr_number}/comments",
