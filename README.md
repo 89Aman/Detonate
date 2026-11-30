@@ -52,37 +52,6 @@ flowchart LR
 
 ---
 
-## Quickstart
-
-### 1. Fly.io Setup (Step 0)
-Follow [docs/OWNER_TODO.md](docs/OWNER_TODO.md) to create `ctrl-detonate` and `chamber-detonate`, configure the **GitHub** and **OpenRouter** Connectors (with `"Allow all sprites"` disabled and only `ctrl-detonate` permitted), verify `200` vs `403` in Fly's Gateway Playground, and copy `.env.example` to `.env`.
-
-### 2. Provision & Verify Live Gate
-```bash
-cd backend && uv sync && cd ..
-uv run --project backend python scripts/setup_sprites.py --bake --verify
-```
-
-### 3. Build Frontend & Deploy Controller Sprite
-```bash
-cd frontend && npm install && npm run build && cd ..
-uv run --project backend python scripts/deploy_control.py
-```
-
-### 4. Use the Personal CLI (`detonate check`)
-```bash
-export DETONATE_URL="https://ctrl-detonate-<org>.sprites.app"
-export DETONATE_TOKEN="<your-DETONATE_OWNER_SECRET>"
-
-python cli/detonate.py health
-python cli/detonate.py inbox
-python cli/detonate.py check https://github.com/<owner>/<repo>/pull/1
-```
-
-Exit codes: `0` (`NO_MALICIOUS_BEHAVIOR_OBSERVED`), `2` (`SUSPICIOUS_BEHAVIOR_DETECTED`), `3` (`MALICIOUS_BEHAVIOR_CONFIRMED`), `1` (error/inconclusive), `4` (auth error).
-
----
-
 ## Threat Model & Honest Limitations
 - Behavioral verdicts cover **observed package installation, pytest execution, and changed-module imports** inside `chamber-detonate`. Unexecuted sleeper code paths still require human code review.
 - Standard Python/`curl` HTTPS exfiltration is decrypted inside the sandbox using the ephemeral ECDSA CA; certificate-pinned TLS clients are transparently flagged as `sni_only` alongside `strace connect()` IP/port telemetry.
