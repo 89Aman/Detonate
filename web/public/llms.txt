@@ -12,9 +12,9 @@
 
 ## Canonical Pages & Policies
 
-- [Pull Requests Dashboard](https://patchpilot-detonate.web.app/)
-- [Privacy Policy](https://patchpilot-detonate.web.app/privacy)
-- [Terms of Service](https://patchpilot-detonate.web.app/terms)
-- [Acceptable Use Policy](https://patchpilot-detonate.web.app/acceptable-use)
-- [Security Policy](https://patchpilot-detonate.web.app/security)
-- [XML Sitemap](https://patchpilot-detonate.web.app/sitemap.xml)
+- [Pull Requests Dashboard](https://web-liart-seven-93.vercel.app/)
+- [Privacy Policy](https://web-liart-seven-93.vercel.app/privacy)
+- [Terms of Service](https://web-liart-seven-93.vercel.app/terms)
+- [Acceptable Use Policy](https://web-liart-seven-93.vercel.app/acceptable-use)
+- [Security Policy](https://web-liart-seven-93.vercel.app/security)
+- [XML Sitemap](https://web-liart-seven-93.vercel.app/sitemap.xml)

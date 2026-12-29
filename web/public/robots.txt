@@ -9,4 +9,4 @@ Disallow: /settings
 Disallow: /api/
 Disallow: /webhooks/
 
-Sitemap: https://patchpilot-detonate.web.app/sitemap.xml
+Sitemap: https://web-liart-seven-93.vercel.app/sitemap.xml

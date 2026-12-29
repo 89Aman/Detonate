@@ -39,7 +39,7 @@ export function usePageMeta({ title, description, canonicalPath, noindex = false
     );
 
     if (canonicalPath) {
-      const href = `https://patchpilot-detonate.web.app${canonicalPath}`;
+      const href = `https://web-liart-seven-93.vercel.app${canonicalPath}`;
       let link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
       if (!link) {
         link = document.createElement("link");
