@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -516,3 +517,65 @@ def test_firebase_cli_available_and_project_named() -> None:
 
     firebase_json = json.loads((REPO_ROOT / "firebase.json").read_text(encoding="utf-8"))
     assert isinstance(firebase_json, dict)
+
+
+def test_production_docs_and_policies_present() -> None:
+    required_docs = (
+        "README.md",
+        "LICENSE",
+        "SECURITY.md",
+        "PRIVACY_POLICY.md",
+        "TERMS_OF_SERVICE.md",
+        "ACCEPTABLE_USE_POLICY.md",
+        "CODE_OF_CONDUCT.md",
+    )
+    for filename in required_docs:
+        path = REPO_ROOT / filename
+        assert path.is_file(), f"Missing required doc/policy file: {filename}"
+        assert path.read_text(encoding="utf-8").strip(), f"Empty doc/policy file: {filename}"
+
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "Quick Start" not in readme
+    assert "personal-use-d8775" not in readme
+    assert "C:\\Users" not in readme
+
+    v2_doc = (REPO_ROOT / "docs" / "v2.md").read_text(encoding="utf-8")
+    assert "Want to save this look as a reusable brand style" not in v2_doc
+
+
+def test_seo_geo_crawler_assets_and_dead_code_removed() -> None:
+    robots_txt = (REPO_ROOT / "web" / "public" / "robots.txt").read_text(encoding="utf-8")
+    assert "User-agent: *" in robots_txt
+    assert "Sitemap:" in robots_txt
+    assert "Disallow: /settings" in robots_txt
+
+    sitemap_xml = (REPO_ROOT / "web" / "public" / "sitemap.xml").read_text(encoding="utf-8")
+    root = ET.fromstring(sitemap_xml)
+    assert root.tag.endswith("urlset")
+    locs = [el.text for el in root.iter() if el.tag.endswith("loc") and el.text]
+    assert any(loc.endswith("/") for loc in locs)
+    assert any(loc.endswith("/privacy") for loc in locs)
+    assert any(loc.endswith("/terms") for loc in locs)
+
+    llms_txt = (REPO_ROOT / "web" / "public" / "llms.txt").read_text(encoding="utf-8")
+    assert "PatchPilot" in llms_txt
+
+    manifest = json.loads((REPO_ROOT / "web" / "public" / "manifest.webmanifest").read_text(encoding="utf-8"))
+    assert manifest["start_url"] == "/"
+
+    index_html = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert 'name="robots"' in index_html
+    assert 'property="og:title"' in index_html
+    assert 'name="twitter:card"' in index_html
+    assert 'application/ld+json' in index_html
+
+    dead_components = (
+        "FilesRewindTab.tsx",
+        "FindingsPanel.tsx",
+        "NetworkTab.tsx",
+        "RunLauncher.tsx",
+        "TimelinePanel.tsx",
+        "VerdictHero.tsx",
+    )
+    for name in dead_components:
+        assert not (REPO_ROOT / "web" / "src" / "components" / name).exists(), f"Dead component still exists: {name}"
