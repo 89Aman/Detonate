@@ -1,0 +1,135 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following Firestore collections:
+//
+// Collection: byok_vault_keys/{keyId}
+//   - Strictly Control Plane Admin SDK only (no client read or write).
+//
+// Collection: idempotency_keys/{keyId}
+//   - Strictly Control Plane Admin SDK only (no client read or write).
+//
+// Collection: system_state/{stateKey}
+//   - Strictly Control Plane Admin SDK only (no client read or write).
+//
+// Collection: installations/{installationId}
+//   - owner_uid: string (required, immutable)
+//   - member_uids: list<string> (required)
+//   - account_login: string (optional)
+//
+// Collection: repositories/{repoId}
+//   - installation_id: string (required, immutable)
+//   - owner_uid: string (required, immutable)
+//   - github_repo_id: int|string (required, immutable)
+//   - member_uids: list<string> (required)
+//   - full_name: string (required)
+//   - is_enabled: bool (required, client-updatable)
+//   - strict_mode: bool (required, client-updatable)
+//   - egress_allowlist: list<string> (required, client-updatable)
+//
+// Collection: pr_runs/{runId}
+//   - owner_uid: string (required)
+//   - member_uids: list<string> (required)
+//   - repository_id: string (optional)
+//   - repo: string (required)
+//   - pr_number: int (required)
+//   - state: string (required)
+//   - verdict: string|null (optional)
+//   - created_at: string (required)
+//
+// Subcollection: pr_runs/{runId}/findings/{findingId}
+//   - Inherits membership from parent pr_runs/{runId} document.
+//
+// Subcollection: pr_runs/{runId}/sandbox_logs/{logId}
+//   - Inherits membership from parent pr_runs/{runId} document.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------
+    // Helper Functions
+    // ---------------------------------------------------------------
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isMember(data) {
+      return data != null && (
+        request.auth.uid == data.owner_uid ||
+        (data.member_uids is list && request.auth.uid in data.member_uids)
+      );
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidRepoUpdate() {
+      return areImmutableFieldsUnchanged(['installation_id', 'owner_uid', 'github_repo_id']) &&
+             request.resource.data.is_enabled is bool &&
+             request.resource.data.strict_mode is bool &&
+             request.resource.data.egress_allowlist is list &&
+             request.resource.data.egress_allowlist.size() <= 100;
+    }
+
+    // ---------------------------------------------------------------
+    // Control Plane Admin SDK Only Collections
+    // ---------------------------------------------------------------
+
+    match /byok_vault_keys/{keyId} {
+      allow read, write: if false;
+    }
+
+    match /idempotency_keys/{keyId} {
+      allow read, write: if false;
+    }
+
+    match /system_state/{stateKey} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------------
+    // Multi-Tenant User-Scoped Collections
+    // ---------------------------------------------------------------
+
+    match /installations/{installationId} {
+      allow read: if isSignedIn() && isMember(resource.data);
+      allow write: if false;
+    }
+
+    match /repositories/{repoId} {
+      allow read: if isSignedIn() && isMember(resource.data);
+      allow update: if isSignedIn() && isMember(resource.data) && isValidRepoUpdate();
+      allow create, delete: if false;
+    }
+
+    match /pr_runs/{runId} {
+      allow read: if isSignedIn() && isMember(resource.data);
+      allow write: if false;
+
+      match /findings/{findingId} {
+        allow read: if isSignedIn() && isMember(get(/databases/$(database)/documents/pr_runs/$(runId)).data);
+        allow write: if false;
+      }
+
+      match /sandbox_logs/{logId} {
+        allow read: if isSignedIn() && isMember(get(/databases/$(database)/documents/pr_runs/$(runId)).data);
+        allow write: if false;
+      }
+    }
+
+    // ---------------------------------------------------------------
+    // Default Deny Fallback
+    // ---------------------------------------------------------------
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

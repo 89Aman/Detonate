@@ -1,0 +1,40 @@
+# Python & virtual environments
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Local databases & secrets
+*.db
+*.db-*
+*.sqlite*
+.env
+.env.*
+!.env.example
+!web/.env.example
+*.bac
+*.bak
+*.key
+*.pem
+*.crt
+
+# IDE & agent metadata
+.impeccable/
+.gemini/
+.claude/
+.agents/
+.vscode/
+
+# Frontend / Node
+node_modules/
+web/dist/
+
+# Reference sources & caches
+_source/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+data/
