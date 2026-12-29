@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
-import { ChevronDown, Github, LogOut, Shield, Terminal } from "lucide-react";
+import { ChevronDown, Github, LogOut, Terminal } from "lucide-react";
 import {
   isFirebaseConfigured,
   signInWithGithub,
@@ -58,15 +58,15 @@ export function Navbar({ user, onOpenDemoModal }: NavbarProps) {
             className="flex min-h-[44px] items-center gap-2.5 text-sm font-semibold tracking-tight"
             style={{ color: "var(--ink-primary)" }}
           >
-            <span
-              className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border"
-              style={{
-                backgroundColor: "var(--surface-base)",
-                borderColor: "var(--border-hairline)",
-              }}
-            >
-              <Shield className="h-4 w-4" style={{ color: "var(--status-safe)" }} />
-            </span>
+            <img
+              src="/logo.png"
+              alt="Detonate"
+              width={28}
+              height={28}
+              decoding="async"
+              className="h-7 w-7 rounded-[var(--radius-sm)] border object-cover"
+              style={{ borderColor: "var(--border-hairline)" }}
+            />
             <span className="whitespace-nowrap">Detonate</span>
           </NavLink>
 

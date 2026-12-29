@@ -1,3 +1,5 @@
+![Detonate Banner](./docs/assets/banner.png)
+
 # Detonate
 
 **Zero-Trust Pull Request Verification Engine** — combining deterministic static triage, parallel specialist code review, and isolated runtime sandboxing into a single, evidence-backed merge verdict.

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertCircle, GitPullRequest, RefreshCw, Search, Terminal } from "lucide-react";
+import { AlertCircle, RefreshCw, Search, Terminal } from "lucide-react";
 import { usePageMeta } from "../lib/seo";
 import {
   formatMs,
@@ -240,16 +240,17 @@ export function PullRequestsPage({
             ))}
           </div>
         ) : runs.length === 0 ? (
-          <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-            <div
-              className="mb-4 flex h-11 w-11 items-center justify-center rounded-full border"
-              style={{
-                backgroundColor: "var(--surface-canvas)",
-                borderColor: "var(--border-hairline)",
-              }}
-            >
-              <GitPullRequest className="h-5 w-5" style={{ color: "var(--ink-secondary)" }} />
-            </div>
+          <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+            <img
+              src="/banner.png"
+              alt="Detonate zero-trust pull request verification architecture"
+              width={1200}
+              height={675}
+              fetchPriority="high"
+              decoding="async"
+              className="mb-6 w-full max-w-xl rounded-[var(--radius-md)] border object-cover"
+              style={{ borderColor: "var(--border-hairline)" }}
+            />
             <p className="max-w-md text-sm" style={{ color: "var(--ink-secondary)" }}>
               No pull requests checked yet. Connect a GitHub repository to automatically check new
               PRs.

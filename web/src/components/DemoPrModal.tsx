@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Play, X } from "lucide-react";
 import type { AnalyzeRunRequest, DemoFixtureName } from "../lib/api";
 
@@ -65,7 +65,43 @@ export function DemoPrModal({
     `diff --git a/app.py b/app.py\nindex 1111111..2222222 100644\n--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,5 @@\n+import os\n def handler():\n-    return "ok"\n+    return os.environ.get("APP_ENV", "ok")\n`,
   );
 
-  if (!open) return null;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      dialog.showModal();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || "closedBy" in HTMLDialogElement.prototype) return;
+
+    let pressedOutside = false;
+    const isOutside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      pressedOutside = isOutside(e);
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (pressedOutside && isOutside(e)) {
+        dialog.close();
+      }
+      pressedOutside = false;
+    };
+    dialog.addEventListener("pointerdown", onPointerDown);
+    dialog.addEventListener("pointerup", onPointerUp);
+    return () => {
+      dialog.removeEventListener("pointerdown", onPointerDown);
+      dialog.removeEventListener("pointerup", onPointerUp);
+    };
+  }, []);
 
   const handleCustomSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,20 +114,19 @@ export function DemoPrModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(0, 0, 0, 0.72)" }}
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
+      {...({ closedby: "any" } as Record<string, string>)}
       aria-labelledby="demo-pr-modal-title"
+      onClose={onClose}
+      className="m-auto w-[calc(100%-2rem)] max-w-2xl rounded-[var(--radius-md)] border p-0 shadow-2xl"
+      style={{
+        backgroundColor: "var(--surface-base)",
+        borderColor: "var(--border-strong)",
+        color: "var(--ink-primary)",
+      }}
     >
-      <div
-        className="w-full max-w-2xl rounded-[var(--radius-md)] border shadow-2xl"
-        style={{
-          backgroundColor: "var(--surface-base)",
-          borderColor: "var(--border-strong)",
-        }}
-      >
+      <div>
         <div
           className="flex items-center justify-between border-b px-5 py-4"
           style={{ borderColor: "var(--border-hairline)" }}
@@ -309,6 +344,6 @@ export function DemoPrModal({
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
