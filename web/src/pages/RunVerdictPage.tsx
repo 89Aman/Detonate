@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { usePageMeta } from "../lib/seo";
 import {
   AlertCircle,
   ArrowLeft,
@@ -110,14 +111,14 @@ export function RunVerdictPage() {
     void loadRun();
   }, [loadRun]);
 
-  useEffect(() => {
-    if (!run) {
-      document.title = "Pull Request Verdict — PatchPilot × Detonate";
-      return;
-    }
-    const info = verdictBannerInfo(run);
-    document.title = `#${run.pr_number || run.run_id.slice(0, 6)} ${info.label} — PatchPilot × Detonate`;
-  }, [run]);
+  const verdictTitle = run
+    ? `#${run.pr_number || run.run_id.slice(0, 6)} ${verdictBannerInfo(run).label} — PatchPilot × Detonate`
+    : "Pull Request Verdict — PatchPilot × Detonate";
+  usePageMeta({
+    title: verdictTitle,
+    description: run?.summary_headline || "Pull request security and runtime verification verdict.",
+    noindex: true,
+  });
 
   const sortedFindings = useMemo<ForensicFinding[]>(() => {
     const list = run?.forensic_verdict?.findings ?? [];

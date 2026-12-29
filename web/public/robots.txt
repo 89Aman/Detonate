@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Allow: /acceptable-use
+Allow: /security
+Allow: /llms.txt
+Disallow: /settings
+Disallow: /api/
+Disallow: /webhooks/
+
+Sitemap: https://patchpilot-detonate.web.app/sitemap.xml

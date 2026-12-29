@@ -1,11 +1,13 @@
-import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
+import { usePageMeta } from "../lib/seo";
 
 export function NotFoundPage() {
-  useEffect(() => {
-    document.title = "Not Found — PatchPilot × Detonate";
-  }, []);
+  usePageMeta({
+    title: "Not Found — PatchPilot × Detonate",
+    description: "The requested pull request verification run could not be found.",
+    noindex: true,
+  });
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col items-center justify-center px-4 py-24 text-center sm:px-6">

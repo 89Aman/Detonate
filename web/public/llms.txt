@@ -1,0 +1,20 @@
+# PatchPilot × Detonate
+
+> Zero-Trust Pull Request Verification Engine combining deterministic static triage, parallel specialist code review, and isolated runtime sandboxing into one evidence-backed merge verdict.
+
+## Core Capabilities
+
+- **3-Tier Deterministic Triage**: Classifies pull requests into Tier 0 (docs/CSS fast-path), Tier 1 (application logic), or Tier 2 (manifests, lockfiles, CI workflows, install hooks, dynamic execution primitives).
+- **Parallel Specialist Review (PatchPilot)**: Dispatches Security, Logic & Correctness, and Dependency & Supply-Chain specialists with structured file, line, severity, and patch suggestions.
+- **Isolated Runtime Sandboxing (Detonate)**: Executes untrusted PR code inside ephemeral Copy-on-Write sandboxes seeded with decoy canary credentials and an ECDSA MitM HTTPS sinkhole that blocks and logs unauthorized egress.
+- **Immutable Policy Gate**: Enforces deterministic block floors on confirmed secret leaks, unauthorized network egress, and prompt injection before producing a final verdict (`Safe to merge`, `Needs a look`, or `Blocked`).
+- **BYOK Envelope Encryption**: Encrypts tenant LLM API keys (Gemini, OpenRouter, OpenAI, Anthropic) using AES-256-GCM with per-tenant DEKs, strictly isolated to the Control Plane.
+
+## Canonical Pages & Policies
+
+- [Pull Requests Dashboard](https://patchpilot-detonate.web.app/)
+- [Privacy Policy](https://patchpilot-detonate.web.app/privacy)
+- [Terms of Service](https://patchpilot-detonate.web.app/terms)
+- [Acceptable Use Policy](https://patchpilot-detonate.web.app/acceptable-use)
+- [Security Policy](https://patchpilot-detonate.web.app/security)
+- [XML Sitemap](https://patchpilot-detonate.web.app/sitemap.xml)

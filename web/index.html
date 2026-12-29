@@ -3,17 +3,98 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pull Requests — PatchPilot × Detonate</title>
+    <title>PatchPilot × Detonate — Zero-Trust Pull Request Verification</title>
     <meta
       name="description"
-      content="Is this PR safe to merge, and if not, what exact line do I fix?"
+      content="Zero-trust pull request verification engine. Combine parallel AI code review with isolated runtime sandboxing to catch secret leaks, supply-chain attacks, and broken logic before merge."
     />
-    <meta property="og:title" content="PatchPilot × Detonate" />
+    <meta
+      name="keywords"
+      content="pull request security, supply chain security, code review, runtime sandbox, canary secrets, static analysis, GitHub Check Run, DevSecOps"
+    />
+    <meta name="author" content="PatchPilot × Detonate" />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <meta name="theme-color" content="#0b0c10" />
+    <link rel="canonical" href="https://patchpilot-detonate.web.app/" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PatchPilot × Detonate" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://patchpilot-detonate.web.app/" />
+    <meta
+      property="og:title"
+      content="PatchPilot × Detonate — Zero-Trust Pull Request Verification"
+    />
     <meta
       property="og:description"
-      content="Clear pull request verdicts, plain-English explanations, and exact code fixes."
+      content="Clear pull request verdicts, plain-English explanations, and exact code fixes backed by isolated runtime verification."
     />
-    <meta property="og:type" content="website" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary" />
+    <meta
+      name="twitter:title"
+      content="PatchPilot × Detonate — Zero-Trust Pull Request Verification"
+    />
+    <meta
+      name="twitter:description"
+      content="Catch secret exfiltration, supply-chain hooks, and broken PR logic with isolated runtime sandboxing and parallel code review."
+    />
+
+    <!-- Structured Data (SEO + GEO) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "PatchPilot × Detonate",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Web, Linux",
+            "url": "https://patchpilot-detonate.web.app/",
+            "description": "Zero-trust pull request verification engine uniting deterministic static triage, parallel specialist code review, and isolated runtime sandboxing.",
+            "license": "https://opensource.org/licenses/MIT",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "Organization",
+            "name": "PatchPilot × Detonate",
+            "url": "https://patchpilot-detonate.web.app/"
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "How does PatchPilot × Detonate verify pull requests safely?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Every pull request goes through deterministic static triage first. High-risk diffs run inside isolated ephemeral sandboxes seeded with decoy canary credentials and an outbound TLS sinkhole that blocks real exfiltration."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Are my LLM API keys ever exposed to untrusted pull request code?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. BYOK keys are encrypted at rest with AES-256-GCM envelope encryption in the Control Plane and are never injected into the execution sandbox."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
     <link
       rel="icon"
       type="image/svg+xml"

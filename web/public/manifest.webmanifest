@@ -1,0 +1,10 @@
+{
+  "name": "PatchPilot × Detonate",
+  "short_name": "PatchPilot",
+  "description": "Zero-Trust Pull Request Verification Engine combining static code review and isolated runtime sandboxing.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0c10",
+  "theme_color": "#0b0c10",
+  "icons": []
+}

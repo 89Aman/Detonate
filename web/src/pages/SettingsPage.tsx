@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, KeyRound, Plus, Shield } from "lucide-react";
+import { usePageMeta } from "../lib/seo";
 import {
   createInstallation,
   listInstallations,
@@ -42,9 +43,11 @@ export function SettingsPage() {
   // Egress allowlist draft map
   const [allowlistDrafts, setAllowlistDrafts] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    document.title = "Settings — PatchPilot × Detonate";
-  }, []);
+  usePageMeta({
+    title: "Settings — PatchPilot × Detonate",
+    description: "Manage repository policies and encrypted BYOK LLM API keys.",
+    noindex: true,
+  });
 
   const loadSettings = useCallback(async () => {
     setLoading(true);

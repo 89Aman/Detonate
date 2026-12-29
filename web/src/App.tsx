@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Route, Routes, useNavigate } from "react-router-dom";
 import { DemoPrModal } from "./components/DemoPrModal";
+import { Footer } from "./components/Footer";
 import { Navbar } from "./components/Navbar";
 import {
   analyzeRun,
@@ -12,6 +13,7 @@ import {
   type RunSummary,
 } from "./lib/api";
 import { onAuthChange, subscribeToPrRuns, type AuthUser } from "./lib/firebase";
+import { LegalPage } from "./pages/LegalPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { PullRequestsPage } from "./pages/PullRequestsPage";
 import { RunVerdictPage } from "./pages/RunVerdictPage";
@@ -142,8 +144,14 @@ export function App() {
         />
         <Route path="/runs/:id" element={<RunVerdictPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+        <Route path="/terms" element={<LegalPage kind="terms" />} />
+        <Route path="/acceptable-use" element={<LegalPage kind="acceptable-use" />} />
+        <Route path="/security" element={<LegalPage kind="security" />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
+
+      <Footer />
 
       <DemoPrModal
         open={demoModalOpen}

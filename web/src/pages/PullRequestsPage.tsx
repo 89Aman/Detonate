@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, GitPullRequest, RefreshCw, Search, Terminal } from "lucide-react";
+import { usePageMeta } from "../lib/seo";
 import {
   formatMs,
   formatRelativeTime,
@@ -52,9 +53,12 @@ export function PullRequestsPage({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("ALL");
 
-  useEffect(() => {
-    document.title = "Pull Requests — PatchPilot × Detonate";
-  }, []);
+  usePageMeta({
+    title: "Pull Requests — PatchPilot × Detonate",
+    description:
+      "Review automated pull request verdicts, secret leak detections, and exact code fixes.",
+    canonicalPath: "/",
+  });
 
   const counts = useMemo(() => {
     let blocked = 0;
