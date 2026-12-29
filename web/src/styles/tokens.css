@@ -1,0 +1,75 @@
+:root {
+  /* Tinted obsidian neutrals (no dead #000000 or muddy grays) */
+  --surface-canvas: oklch(0.145 0.008 260);
+  --surface-base: oklch(0.175 0.009 260);
+  --surface-hover: oklch(0.21 0.01 260);
+
+  --border-hairline: oklch(0.26 0.01 260);
+  --border-strong: oklch(0.35 0.012 260);
+
+  --ink-primary: oklch(0.96 0.004 260);
+  --ink-secondary: oklch(0.72 0.01 260);
+  --ink-muted: oklch(0.55 0.01 260);
+
+  /* Primary interactive voice (<= 10% viewport): high-contrast inverted CTA */
+  --action-bg: oklch(0.97 0.004 260);
+  --action-ink: oklch(0.14 0.008 260);
+
+  /* Semantic verdicts ONLY (never decorative) */
+  --status-block: #ef4444;
+  --status-warn: #f59e0b;
+  --status-safe: #22c55e;
+
+  /* Typography */
+  --font-sans: "Geist", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Coherent geometry & spacing scale (4/8/12/16/24/32/48) */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+
+  color-scheme: dark;
+}
+
+/* Production browser craft floor */
+::selection {
+  background: var(--action-bg);
+  color: var(--action-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: 2px;
+}
+
+body {
+  background: var(--surface-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  scrollbar-color: var(--border-hairline) transparent;
+  scrollbar-width: thin;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+.tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 120ms !important;
+  }
+}
