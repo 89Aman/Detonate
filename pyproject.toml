@@ -30,13 +30,21 @@ dev = [
 [tool.setuptools]
 packages = [
     "control_plane",
-    "control_plane.schemas",
-    "control_plane.triage",
-    "control_plane.auth",
-    "control_plane.storage",
-    "control_plane.vault",
-    "control_plane.specialists",
     "control_plane.api",
+    "control_plane.auth",
+    "control_plane.backends",
+    "control_plane.policy",
+    "control_plane.schemas",
+    "control_plane.specialists",
+    "control_plane.storage",
+    "control_plane.synthesizer",
+    "control_plane.triage",
+    "control_plane.vault",
+    "control_plane.webhooks",
+    "execution_plane",
+    "execution_plane.runner",
+    "execution_plane.telemetry",
+    "execution_plane.traps",
 ]
 
 [tool.setuptools.package-dir]
