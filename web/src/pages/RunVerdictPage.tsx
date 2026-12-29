@@ -188,7 +188,7 @@ export function RunVerdictPage() {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
         <Link
-          to="/"
+          to="/app"
           className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium hover:opacity-80"
           style={{ color: "var(--ink-secondary)" }}
         >
@@ -237,7 +237,7 @@ export function RunVerdictPage() {
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          to="/"
+          to="/app"
           className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium hover:opacity-80"
           style={{ color: "var(--ink-secondary)" }}
         >

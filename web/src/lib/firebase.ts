@@ -1,10 +1,12 @@
 import { initializeApp, type FirebaseApp } from "firebase/app";
 import {
   getAuth,
+  getRedirectResult,
   GithubAuthProvider,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type Auth,
   type User,
@@ -57,12 +59,42 @@ if (isFirebaseConfigured) {
     app = initializeApp(firebaseConfig);
     auth = getAuth(app);
     db = getFirestore(app);
-  } catch (err) {
-    console.warn("Firebase initialization failed, falling back to Local Demo mode:", err);
+    void getRedirectResult(auth).catch(() => {
+      // Redirect sign-in errors are surfaced through friendlyAuthError on explicit action
+    });
+  } catch {
     app = null;
     auth = null;
     db = null;
   }
+}
+
+export function isSafeRedirectPath(path: string | null): string {
+  if (!path) return "/app";
+  const trimmed = path.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
+    return "/app";
+  }
+  return trimmed;
+}
+
+export function friendlyAuthError(err: unknown): string {
+  if (err && typeof err === "object" && "code" in err) {
+    const code = String((err as { code?: unknown }).code || "");
+    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+      return "Sign-in was cancelled. Click the button again when you are ready.";
+    }
+    if (code === "auth/account-exists-with-different-credential") {
+      return "An account already exists with a different sign-in method. Try signing in with that provider.";
+    }
+    if (code === "auth/network-request-failed") {
+      return "Network issue while signing in. Please check your connection and try again.";
+    }
+    if (code === "auth/too-many-requests") {
+      return "Too many sign-in attempts. Please wait a moment and try again.";
+    }
+  }
+  return "Could not complete sign-in. Please try again.";
 }
 
 function mapFirebaseUser(user: User): AuthUser {
@@ -85,23 +117,47 @@ export function onAuthChange(callback: (user: AuthUser | null) => void): () => v
   });
 }
 
-export async function signInWithGithub(): Promise<AuthUser> {
+export async function signInWithGithub(): Promise<AuthUser | null> {
   if (!isFirebaseConfigured || !auth) {
     return DEMO_USER;
   }
   const provider = new GithubAuthProvider();
   provider.addScope("read:user");
-  const cred = await signInWithPopup(auth, provider);
-  return mapFirebaseUser(cred.user);
+  try {
+    const cred = await signInWithPopup(auth, provider);
+    return mapFirebaseUser(cred.user);
+  } catch (err) {
+    const code =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code?: unknown }).code || "")
+        : "";
+    if (code === "auth/popup-blocked") {
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+    throw err;
+  }
 }
 
-export async function signInWithGoogle(): Promise<AuthUser> {
+export async function signInWithGoogle(): Promise<AuthUser | null> {
   if (!isFirebaseConfigured || !auth) {
     return DEMO_USER;
   }
   const provider = new GoogleAuthProvider();
-  const cred = await signInWithPopup(auth, provider);
-  return mapFirebaseUser(cred.user);
+  try {
+    const cred = await signInWithPopup(auth, provider);
+    return mapFirebaseUser(cred.user);
+  } catch (err) {
+    const code =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code?: unknown }).code || "")
+        : "";
+    if (code === "auth/popup-blocked") {
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+    throw err;
+  }
 }
 
 export async function signOutUser(): Promise<void> {

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { NavLink } from "react-router-dom";
-import { ChevronDown, Github, LogOut, Terminal } from "lucide-react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { ArrowRight, ChevronDown, Github, LogOut, Terminal } from "lucide-react";
 import {
   isFirebaseConfigured,
   signInWithGithub,
@@ -15,13 +15,26 @@ interface NavbarProps {
 }
 
 export function Navbar({ user, onOpenDemoModal }: NavbarProps) {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+
+  const isAppArea =
+    location.pathname.startsWith("/app") ||
+    location.pathname.startsWith("/runs") ||
+    location.pathname.startsWith("/settings") ||
+    location.pathname.startsWith("/onboarding");
 
   const handleGithubSignIn = async () => {
     setSigningIn(true);
     try {
-      await signInWithGithub();
+      const signedIn = await signInWithGithub();
+      if (signedIn && !isAppArea) {
+        navigate("/app");
+      }
+    } catch {
+      navigate("/error?reason=auth");
     } finally {
       setSigningIn(false);
       setMenuOpen(false);
@@ -31,7 +44,12 @@ export function Navbar({ user, onOpenDemoModal }: NavbarProps) {
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
     try {
-      await signInWithGoogle();
+      const signedIn = await signInWithGoogle();
+      if (signedIn && !isAppArea) {
+        navigate("/app");
+      }
+    } catch {
+      navigate("/error?reason=auth");
     } finally {
       setSigningIn(false);
       setMenuOpen(false);
@@ -41,6 +59,9 @@ export function Navbar({ user, onOpenDemoModal }: NavbarProps) {
   const handleSignOut = async () => {
     await signOutUser();
     setMenuOpen(false);
+    if (isAppArea) {
+      navigate("/");
+    }
   };
 
   return (
@@ -71,38 +92,74 @@ export function Navbar({ user, onOpenDemoModal }: NavbarProps) {
           </NavLink>
 
           <nav className="flex items-center gap-1" aria-label="Primary">
-            <NavLink
-              to="/"
-              end
-              className={({ isActive }) =>
-                `flex min-h-[44px] items-center rounded-[var(--radius-sm)] px-3 text-sm font-medium ${
-                  isActive ? "bg-[var(--surface-hover)]" : "hover:bg-[var(--surface-base)]"
-                }`
-              }
-              style={({ isActive }) => ({
-                color: isActive ? "var(--ink-primary)" : "var(--ink-secondary)",
-              })}
-            >
-              Pull Requests
-            </NavLink>
-            <NavLink
-              to="/settings"
-              className={({ isActive }) =>
-                `flex min-h-[44px] items-center rounded-[var(--radius-sm)] px-3 text-sm font-medium ${
-                  isActive ? "bg-[var(--surface-hover)]" : "hover:bg-[var(--surface-base)]"
-                }`
-              }
-              style={({ isActive }) => ({
-                color: isActive ? "var(--ink-primary)" : "var(--ink-secondary)",
-              })}
-            >
-              Settings
-            </NavLink>
+            {isAppArea ? (
+              <>
+                <NavLink
+                  to="/app"
+                  end
+                  className={({ isActive }) =>
+                    `flex min-h-[44px] items-center rounded-[var(--radius-sm)] px-3 text-sm font-medium ${
+                      isActive ? "bg-[var(--surface-hover)]" : "hover:bg-[var(--surface-base)]"
+                    }`
+                  }
+                  style={({ isActive }) => ({
+                    color: isActive ? "var(--ink-primary)" : "var(--ink-secondary)",
+                  })}
+                >
+                  Pull Requests
+                </NavLink>
+                <NavLink
+                  to="/settings"
+                  className={({ isActive }) =>
+                    `flex min-h-[44px] items-center rounded-[var(--radius-sm)] px-3 text-sm font-medium ${
+                      isActive ? "bg-[var(--surface-hover)]" : "hover:bg-[var(--surface-base)]"
+                    }`
+                  }
+                  style={({ isActive }) => ({
+                    color: isActive ? "var(--ink-primary)" : "var(--ink-secondary)",
+                  })}
+                >
+                  Settings
+                </NavLink>
+              </>
+            ) : (
+              <>
+                <a
+                  href="/#how-it-works"
+                  className="flex min-h-[44px] items-center rounded-[var(--radius-sm)] px-3 text-sm font-medium hover:bg-[var(--surface-base)]"
+                  style={{ color: "var(--ink-secondary)" }}
+                >
+                  How it works
+                </a>
+                <a
+                  href="https://github.com/89Aman/Detonate"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hidden min-h-[44px] items-center rounded-[var(--radius-sm)] px-3 text-sm font-medium hover:bg-[var(--surface-base)] sm:flex"
+                  style={{ color: "var(--ink-secondary)" }}
+                >
+                  GitHub
+                </a>
+              </>
+            )}
           </nav>
         </div>
 
         <div className="flex items-center gap-2">
-          {onOpenDemoModal && (
+          {!isAppArea && (
+            <Link
+              to={user && !user.isDemo ? "/app" : "/login?next=%2Fapp"}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-sm)] px-3.5 text-sm font-semibold hover:opacity-90"
+              style={{
+                backgroundColor: "var(--action-bg)",
+                color: "var(--action-ink)",
+              }}
+            >
+              {user && !user.isDemo ? "Open App" : "Try App"}
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
+          {isAppArea && onOpenDemoModal && (
             <button
               type="button"
               onClick={onOpenDemoModal}
@@ -118,7 +175,7 @@ export function Navbar({ user, onOpenDemoModal }: NavbarProps) {
             </button>
           )}
 
-          {!isFirebaseConfigured ? (
+          {isAppArea && !isFirebaseConfigured ? (
             <span
               className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-sm)] border px-3 text-xs font-medium"
               style={{
@@ -201,7 +258,7 @@ export function Navbar({ user, onOpenDemoModal }: NavbarProps) {
                 </div>
               )}
             </div>
-          ) : (
+          ) : isAppArea ? (
             <div className="relative">
               <button
                 type="button"
@@ -249,7 +306,7 @@ export function Navbar({ user, onOpenDemoModal }: NavbarProps) {
                 </div>
               )}
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     </header>

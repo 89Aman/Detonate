@@ -257,7 +257,7 @@ export function PullRequestsPage({
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <Link
-                to="/settings"
+                to="/onboarding"
                 className="inline-flex min-h-[44px] items-center rounded-[var(--radius-sm)] px-4 text-sm font-semibold hover:opacity-90"
                 style={{
                   backgroundColor: "var(--action-bg)",

@@ -18,7 +18,7 @@ export function NotFoundPage() {
         This run doesn&apos;t exist or was removed.
       </h1>
       <Link
-        to="/"
+        to="/app"
         className="mt-6 inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-sm)] px-4 text-sm font-semibold hover:opacity-90"
         style={{
           backgroundColor: "var(--action-bg)",
