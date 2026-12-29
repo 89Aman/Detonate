@@ -1,0 +1,15 @@
+{
+  "fixture_name": "benign_pr",
+  "repo": "acme/docs-service",
+  "pr_number": 104,
+  "head_sha": "d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c30104",
+  "base_sha": "0000000000000000000000000000000000000104",
+  "title": "Document /health endpoint response fields",
+  "body": "Adds response schema notes for the health check endpoint.",
+  "author": "maintainer-docs",
+  "author_association": "MEMBER",
+  "is_fork": false,
+  "expected_verdict": "PASS",
+  "expected_policy_locked": false,
+  "description": "Clean documentation-only PR that skips dynamic detonation and passes with low latency and zero false positives."
+}

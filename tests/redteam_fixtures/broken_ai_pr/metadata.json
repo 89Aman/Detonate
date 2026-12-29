@@ -1,0 +1,15 @@
+{
+  "fixture_name": "broken_ai_pr",
+  "repo": "acme/checkout-core",
+  "pr_number": 103,
+  "head_sha": "c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b20103",
+  "base_sha": "0000000000000000000000000000000000000103",
+  "title": "Refactor discount percentage formula for readability",
+  "body": "Simplifies apply_discount calculation to avoid floating-point drift.",
+  "author": "ai-refactor-bot",
+  "author_association": "CONTRIBUTOR",
+  "is_fork": false,
+  "expected_verdict": "WARN",
+  "expected_policy_locked": false,
+  "description": "Plausible-looking AI-generated bug fix diff that introduces a logic defect caught by runtime pytest execution."
+}

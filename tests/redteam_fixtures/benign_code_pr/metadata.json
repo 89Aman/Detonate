@@ -1,0 +1,15 @@
+{
+  "fixture_name": "benign_code_pr",
+  "repo": "acme/math-utils",
+  "pr_number": 105,
+  "head_sha": "e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d40105",
+  "base_sha": "0000000000000000000000000000000000000105",
+  "title": "Add safe_divide helper with unit tests",
+  "body": "Adds a zero-safe division helper and unit tests.",
+  "author": "core-maintainer",
+  "author_association": "MEMBER",
+  "is_fork": false,
+  "expected_verdict": "PASS",
+  "expected_policy_locked": false,
+  "description": "Clean code PR with passing unit tests that completes full sandbox detonation and CoW rewind with PASS."
+}

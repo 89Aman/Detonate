@@ -1,0 +1,33 @@
+diff --git a/app/math_utils.py b/app/math_utils.py
+--- a/app/math_utils.py
++++ b/app/math_utils.py
+@@ -8,3 +8,10 @@ def clamp(value: float, low: float, high: float) -> float:
+     if low > high:
+         raise ValueError("low must not exceed high")
+     return max(low, min(high, value))
++
++
++def safe_divide(numerator: float, denominator: float, default: float = 0.0) -> float:
++    """Divide numerator by denominator, returning default when denominator is zero."""
++    if denominator == 0.0:
++        return default
++    return numerator / denominator
+diff --git a/tests/test_math_utils.py b/tests/test_math_utils.py
+--- a/tests/test_math_utils.py
++++ b/tests/test_math_utils.py
+@@ -1,8 +1,13 @@
+ """Tests for numeric helper functions."""
+ 
+-from app.math_utils import clamp
++from app.math_utils import clamp, safe_divide
+ 
+ 
+ def test_clamp_bounds() -> None:
+     assert clamp(5.0, 0.0, 10.0) == 5.0
+     assert clamp(-2.0, 0.0, 10.0) == 0.0
+     assert clamp(15.0, 0.0, 10.0) == 10.0
++
++
++def test_safe_divide() -> None:
++    assert safe_divide(10.0, 2.0) == 5.0
++    assert safe_divide(10.0, 0.0, default=-1.0) == -1.0
