@@ -31,6 +31,7 @@ build/
 # Frontend / Node
 node_modules/
 web/dist/
+*.tsbuildinfo
 
 # Reference sources & caches
 _source/

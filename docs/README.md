@@ -1,3 +1,5 @@
+> **Status:** Historical v1 Architectural Specification. Superseded by the Firebase v2 production architecture in [docs/v2.md](./v2.md).
+
 # Document 1: Product Requirements Document (`PRD.md`)
 
 **Product:** Unified PR Security & Forensic Verification Engine (PatchPilot + Detonate)
