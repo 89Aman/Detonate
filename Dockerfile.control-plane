@@ -1,0 +1,49 @@
+# DetonatePilot Control Plane (Trusted Zone)
+# Python 3.12-slim + uv; serves FastAPI REST/SSE/Webhooks and built web/dist SPA.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    PATH="/app/.venv/bin:${PATH}"
+
+# Install uv and minimal runtime tools (openssl + strace for local isolated sandbox fallback)
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        openssl \
+        strace \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root runtime user
+RUN groupadd --gid 10002 appuser \
+    && useradd --uid 10002 --gid 10002 --create-home --shell /usr/sbin/nologin appuser \
+    && mkdir -p /app /app/data /app/web \
+    && chown -R appuser:appuser /app
+
+WORKDIR /app
+
+# Install Python dependencies first for layer caching
+COPY --chown=appuser:appuser pyproject.toml uv.lock ./
+COPY --chown=appuser:appuser control-plane/ ./control-plane/
+COPY --chown=appuser:appuser execution-plane/ ./execution-plane/
+
+RUN uv sync --frozen --no-dev --no-editable \
+    || uv sync --no-dev
+
+# Copy pre-built Inspector UI bundle (web/dist) if present in build context
+COPY --chown=appuser:appuser web/dist ./web/dist
+
+RUN chown -R appuser:appuser /app
+
+USER appuser
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+
+CMD ["uvicorn", "control_plane.main:app", "--host", "0.0.0.0", "--port", "8000"]

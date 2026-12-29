@@ -1,0 +1,28 @@
+# Production Fly.io Execution Plane / Sprite Chamber configuration (`chamber-detonate`).
+#
+# UNTRUSTED ZONE SECURITY INVARIANTS:
+#   1. ZERO real secrets: NEVER attach LLM API keys, GitHub credentials, webhook secrets,
+#      or Fly Gateway tokens to this app/Sprite.
+#   2. ZERO public HTTP ingress: no [http_service] block is exposed.
+#   3. Locked outbound egress: Sprite NetworkPolicy denies `*` (loopback sinkhole only).
+#   4. Strict resource caps: 1 shared vCPU, 512MB RAM, non-root `sandbox` user (UID 10001).
+#   5. CoW snapshot rewind: restored to `pristine-base` + `.sentinel` SHA-256 verified after every run.
+
+app = "chamber-detonate"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile.execution-plane"
+
+[env]
+  PYTHONDONTWRITEBYTECODE = "1"
+  PYTHONUNBUFFERED = "1"
+  DETONATE_OFFLINE_ONLY = "1"
+  PIP_NO_INDEX = "1"
+
+# No [http_service] — chamber-detonate is strictly internal and invoked via Fly Sprites API only.
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "512mb"

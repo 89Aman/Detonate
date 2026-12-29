@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "detonate-pilot"
+version = "0.1.0"
+description = "Unified PR Forensic Verification & Security Review Platform"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "httpx[http2]>=0.27.2",
+    "aiosqlite>=0.20.0",
+    "pyjwt[crypto]>=2.9.0",
+    "cryptography>=43.0.0",
+    "firebase-admin>=6.6.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.7.0",
+    "mypy>=1.13.0",
+]
+
+[tool.setuptools]
+packages = [
+    "control_plane",
+    "control_plane.schemas",
+    "control_plane.triage",
+    "control_plane.auth",
+    "control_plane.storage",
+    "control_plane.vault",
+    "control_plane.specialists",
+    "control_plane.api",
+]
+
+[tool.setuptools.package-dir]
+control_plane = "control-plane"
+execution_plane = "execution-plane"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["control_plane", "execution_plane"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+ignore_missing_imports = true

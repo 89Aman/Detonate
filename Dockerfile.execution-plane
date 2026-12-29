@@ -1,0 +1,32 @@
+# Hardened zero-secret execution-plane sandbox image.
+# Non-root sandbox user, minimal Python 3.12-slim + openssl + strace, zero secrets.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        openssl \
+        strace \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir pytest
+
+# Create dedicated unprivileged sandbox user (UID/GID 10001) and read-only harness tree.
+RUN groupadd --gid 10001 sandbox \
+    && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin sandbox \
+    && mkdir -p /opt/detonate/execution-plane /workspace /tmp/detonate_out \
+    && printf "detonate-pristine-sentinel-v1\n" > /opt/detonate/.sentinel \
+    && chmod 0444 /opt/detonate/.sentinel \
+    && chown -R sandbox:sandbox /workspace /tmp/detonate_out
+
+COPY --chown=root:root execution-plane/ /opt/detonate/execution-plane/
+RUN chmod -R a+rX /opt/detonate/execution-plane
+
+WORKDIR /workspace
+USER sandbox
+
+ENTRYPOINT ["python3", "/opt/detonate/execution-plane/runner/harness.py"]

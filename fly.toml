@@ -1,0 +1,60 @@
+# Production Fly.io deployment configuration for DetonatePilot Control Plane (`ctrl-detonate`).
+# Trusted zone: holds GitHub App keys, LLM API keys, and webhook secrets via `fly secrets set`.
+#
+# Required production secrets (set via `fly secrets set`, NEVER commit):
+#   CONTROL_PLANE_API_TOKEN
+#   SESSION_SIGNING_KEY
+#   GITHUB_WEBHOOK_SECRET
+#   GITHUB_APP_ID
+#   GITHUB_PRIVATE_KEY_B64
+#   FLY_API_TOKEN
+#   LLM_API_KEY (or OPENROUTER_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY / GROQ_API_KEY)
+
+app = "ctrl-detonate"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile.control-plane"
+
+[env]
+  APP_ENV = "production"
+  LOG_LEVEL = "INFO"
+  EXECUTION_BACKEND = "sprites"
+  DATABASE_PATH = "/data/detonate_pilot.db"
+  SPRITE_CHAMBER_NAME = "chamber-detonate"
+  SPRITES_API_BASE = "https://api.sprites.dev"
+  ALLOW_PYPI_FALLBACK = "false"
+  COMMAND_TIMEOUT_SECONDS = "60"
+  DETONATION_TIMEOUT_SECONDS = "120"
+  LLM_PROVIDER = "openrouter"
+  LLM_MODEL = "anthropic/claude-3.5-sonnet"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "requests"
+    hard_limit = 100
+    soft_limit = 80
+
+  [[http_service.checks]]
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "15s"
+    method = "GET"
+    path = "/api/v1/health"
+
+[[mounts]]
+  source = "detonate_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 2
+  memory = "1gb"

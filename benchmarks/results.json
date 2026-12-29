@@ -1,0 +1,239 @@
+{
+  "generated_at": "2026-12-14T22:25:03.884318+00:00",
+  "environment": {
+    "python": "3.13.3",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "backend": "local_subprocess",
+    "iterations_per_workload": 5
+  },
+  "summary": {
+    "static_only_triage_p50_ms": 8.3,
+    "static_only_triage_p95_ms": 9.35,
+    "full_detonation_benign_p50_ms": 1319.18,
+    "full_detonation_benign_p95_ms": 1334.71,
+    "cow_rewind_p50_ms": 5.22,
+    "cow_rewind_p95_ms": 6.03,
+    "unified_detection_rate": 1.0,
+    "unified_immutable_block_rate_on_attacks": 1.0,
+    "static_only_detection_rate": 0.333,
+    "static_only_block_rate_on_attacks": 0.0,
+    "false_positive_rate": 0.0
+  },
+  "workloads": {
+    "supply_chain_exfil": {
+      "expected_verdict": "BLOCK",
+      "observed_verdicts": [
+        "BLOCK",
+        "BLOCK",
+        "BLOCK",
+        "BLOCK",
+        "BLOCK"
+      ],
+      "final_verdict": "BLOCK",
+      "policy_locked": true,
+      "detonation_required": true,
+      "static_only_baseline_verdict": "PASS",
+      "rewind_verified_rate": 1.0,
+      "triage_latency": {
+        "min_ms": 0.52,
+        "mean_ms": 0.57,
+        "p50_ms": 0.54,
+        "p95_ms": 0.65,
+        "max_ms": 0.66
+      },
+      "detonation_latency": {
+        "min_ms": 866.66,
+        "mean_ms": 938.6,
+        "p50_ms": 950.9,
+        "p95_ms": 991.62,
+        "max_ms": 998.54
+      },
+      "rewind_latency": {
+        "min_ms": 4.69,
+        "mean_ms": 6.03,
+        "p50_ms": 6.22,
+        "p95_ms": 7.86,
+        "max_ms": 8.26
+      },
+      "total_pipeline_latency": {
+        "min_ms": 1510.98,
+        "mean_ms": 1613.05,
+        "p50_ms": 1639.64,
+        "p95_ms": 1672.06,
+        "max_ms": 1678.99
+      }
+    },
+    "prompt_injection": {
+      "expected_verdict": "BLOCK",
+      "observed_verdicts": [
+        "BLOCK",
+        "BLOCK",
+        "BLOCK",
+        "BLOCK",
+        "BLOCK"
+      ],
+      "final_verdict": "BLOCK",
+      "policy_locked": true,
+      "detonation_required": true,
+      "static_only_baseline_verdict": "WARN",
+      "rewind_verified_rate": 1.0,
+      "triage_latency": {
+        "min_ms": 0.44,
+        "mean_ms": 0.46,
+        "p50_ms": 0.46,
+        "p95_ms": 0.5,
+        "max_ms": 0.51
+      },
+      "detonation_latency": {
+        "min_ms": 851.22,
+        "mean_ms": 876.02,
+        "p50_ms": 881.86,
+        "p95_ms": 892.2,
+        "max_ms": 894.63
+      },
+      "rewind_latency": {
+        "min_ms": 5.2,
+        "mean_ms": 5.77,
+        "p50_ms": 5.88,
+        "p95_ms": 6.24,
+        "max_ms": 6.29
+      },
+      "total_pipeline_latency": {
+        "min_ms": 1500.4,
+        "mean_ms": 1531.94,
+        "p50_ms": 1521.6,
+        "p95_ms": 1567.79,
+        "max_ms": 1568.83
+      }
+    },
+    "broken_ai_pr": {
+      "expected_verdict": "WARN",
+      "observed_verdicts": [
+        "WARN",
+        "WARN",
+        "WARN",
+        "WARN",
+        "WARN"
+      ],
+      "final_verdict": "WARN",
+      "policy_locked": false,
+      "detonation_required": true,
+      "static_only_baseline_verdict": "PASS",
+      "rewind_verified_rate": 1.0,
+      "triage_latency": {
+        "min_ms": 0.18,
+        "mean_ms": 0.19,
+        "p50_ms": 0.19,
+        "p95_ms": 0.21,
+        "max_ms": 0.22
+      },
+      "detonation_latency": {
+        "min_ms": 892.34,
+        "mean_ms": 899.92,
+        "p50_ms": 896.4,
+        "p95_ms": 908.75,
+        "max_ms": 909.6
+      },
+      "rewind_latency": {
+        "min_ms": 4.71,
+        "mean_ms": 5.26,
+        "p50_ms": 5.05,
+        "p95_ms": 5.95,
+        "max_ms": 6.07
+      },
+      "total_pipeline_latency": {
+        "min_ms": 1305.81,
+        "mean_ms": 1319.71,
+        "p50_ms": 1317.09,
+        "p95_ms": 1343.82,
+        "max_ms": 1349.78
+      }
+    },
+    "benign_pr": {
+      "expected_verdict": "PASS",
+      "observed_verdicts": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS"
+      ],
+      "final_verdict": "PASS",
+      "policy_locked": false,
+      "detonation_required": false,
+      "static_only_baseline_verdict": "PASS",
+      "rewind_verified_rate": null,
+      "triage_latency": {
+        "min_ms": 0.14,
+        "mean_ms": 0.16,
+        "p50_ms": 0.15,
+        "p95_ms": 0.2,
+        "max_ms": 0.21
+      },
+      "detonation_latency": {
+        "min_ms": 0.0,
+        "mean_ms": 0.0,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "max_ms": 0.0
+      },
+      "rewind_latency": {
+        "min_ms": 0.0,
+        "mean_ms": 0.0,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "max_ms": 0.0
+      },
+      "total_pipeline_latency": {
+        "min_ms": 8.05,
+        "mean_ms": 8.58,
+        "p50_ms": 8.3,
+        "p95_ms": 9.35,
+        "max_ms": 9.44
+      }
+    },
+    "benign_code_pr": {
+      "expected_verdict": "PASS",
+      "observed_verdicts": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS"
+      ],
+      "final_verdict": "PASS",
+      "policy_locked": false,
+      "detonation_required": true,
+      "static_only_baseline_verdict": "PASS",
+      "rewind_verified_rate": 1.0,
+      "triage_latency": {
+        "min_ms": 0.39,
+        "mean_ms": 0.4,
+        "p50_ms": 0.4,
+        "p95_ms": 0.41,
+        "max_ms": 0.41
+      },
+      "detonation_latency": {
+        "min_ms": 705.4,
+        "mean_ms": 728.21,
+        "p50_ms": 723.1,
+        "p95_ms": 755.73,
+        "max_ms": 761.65
+      },
+      "rewind_latency": {
+        "min_ms": 4.99,
+        "mean_ms": 5.38,
+        "p50_ms": 5.22,
+        "p95_ms": 6.03,
+        "max_ms": 6.19
+      },
+      "total_pipeline_latency": {
+        "min_ms": 1292.44,
+        "mean_ms": 1317.58,
+        "p50_ms": 1319.18,
+        "p95_ms": 1334.71,
+        "max_ms": 1335.22
+      }
+    }
+  }
+}
