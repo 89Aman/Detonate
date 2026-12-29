@@ -66,6 +66,8 @@ def _select_backend(settings: Settings, db: StoreProtocol) -> ExecutionBackend:
         return FlySpritesBackend(
             api_token=settings.fly_api_token,
             chamber_sprite_name=settings.sprite_chamber_name,
+            pristine_checkpoint_id=settings.sprite_pristine_checkpoint_id,
+            expected_sentinel_sha256=settings.sprite_sentinel_sha256,
             on_quarantine=_on_quarantine,
         )
     return LocalSandboxBackend(
@@ -295,7 +297,11 @@ def create_app(
         if db is not None:
             database: StoreProtocol = db
         elif cfg.storage_backend == "firestore":
-            database = FirestoreStore(cfg)
+            database = FirestoreStore(
+                project_id=cfg.firebase_project_id,
+                storage_bucket=cfg.firebase_storage_bucket,
+                credentials_path=cfg.google_application_credentials,
+            )
         else:
             database = Database(cfg.database_path)
         await database.connect()

@@ -579,3 +579,15 @@ def test_seo_geo_crawler_assets_and_dead_code_removed() -> None:
     )
     for name in dead_components:
         assert not (REPO_ROOT / "web" / "src" / "components" / name).exists(), f"Dead component still exists: {name}"
+
+
+def test_firestore_store_init_matches_settings() -> None:
+    from control_plane.storage.firestore_store import FirestoreStore
+
+    store = FirestoreStore(
+        project_id="personal-use-d8775",
+        storage_bucket="personal-use-d8775.firebasestorage.app",
+        credentials_path="",
+    )
+    assert store.project_id == "personal-use-d8775"
+    assert store.storage_bucket == "personal-use-d8775.firebasestorage.app"
