@@ -19,9 +19,9 @@ interface LegalDocument {
 
 const LEGAL_DOCS: Record<LegalDocKind, LegalDocument> = {
   privacy: {
-    title: "Privacy Policy — PatchPilot × Detonate",
+    title: "Privacy Policy — Detonate",
     description:
-      "How PatchPilot × Detonate collects, encrypts, retains, and protects account, repository, BYOK key, and telemetry data.",
+      "How Detonate collects, encrypts, retains, and protects account, repository, BYOK key, and telemetry data.",
     canonicalPath: "/privacy",
     updatedAt: "2026-12-29",
     sections: [
@@ -40,9 +40,9 @@ const LEGAL_DOCS: Record<LegalDocKind, LegalDocument> = {
     ],
   },
   terms: {
-    title: "Terms of Service — PatchPilot × Detonate",
+    title: "Terms of Service — Detonate",
     description:
-      "Terms governing the use of PatchPilot × Detonate pull request verification, BYOK keys, and automated merge verdicts.",
+      "Terms governing the use of Detonate pull request verification, BYOK keys, and automated merge verdicts.",
     canonicalPath: "/terms",
     updatedAt: "2026-12-29",
     sections: [
@@ -61,9 +61,9 @@ const LEGAL_DOCS: Record<LegalDocKind, LegalDocument> = {
     ],
   },
   "acceptable-use": {
-    title: "Acceptable Use Policy — PatchPilot × Detonate",
+    title: "Acceptable Use Policy — Detonate",
     description:
-      "Permitted uses and prohibited activities across PatchPilot × Detonate sandboxes, APIs, and web dashboard.",
+      "Permitted uses and prohibited activities across Detonate sandboxes, APIs, and web dashboard.",
     canonicalPath: "/acceptable-use",
     updatedAt: "2026-12-29",
     sections: [
@@ -78,7 +78,7 @@ const LEGAL_DOCS: Record<LegalDocKind, LegalDocument> = {
     ],
   },
   security: {
-    title: "Security Policy — PatchPilot × Detonate",
+    title: "Security Policy — Detonate",
     description:
       "Security architecture, BYOK AES-256-GCM envelope encryption, zero-trust egress sinkhole, and vulnerability reporting.",
     canonicalPath: "/security",

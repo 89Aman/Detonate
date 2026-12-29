@@ -67,7 +67,7 @@ export function Navbar({ user, onOpenDemoModal }: NavbarProps) {
             >
               <Shield className="h-4 w-4" style={{ color: "var(--status-safe)" }} />
             </span>
-            <span className="whitespace-nowrap">PatchPilot × Detonate</span>
+            <span className="whitespace-nowrap">Detonate</span>
           </NavLink>
 
           <nav className="flex items-center gap-1" aria-label="Primary">

@@ -4,7 +4,7 @@ import { usePageMeta } from "../lib/seo";
 
 export function NotFoundPage() {
   usePageMeta({
-    title: "Not Found — PatchPilot × Detonate",
+    title: "Not Found — Detonate",
     description: "The requested pull request verification run could not be found.",
     noindex: true,
   });

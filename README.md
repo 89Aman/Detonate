@@ -1,4 +1,4 @@
-# PatchPilot × Detonate
+# Detonate
 
 **Zero-Trust Pull Request Verification Engine** — combining deterministic static triage, parallel specialist code review, and isolated runtime sandboxing into a single, evidence-backed merge verdict.
 
@@ -8,7 +8,7 @@
 
 Modern pull-request checks split into two incomplete halves: static AI reviewers that miss obfuscated runtime behavior, and CI pipelines that execute untrusted PR code inside environments holding real repository credentials.
 
-**PatchPilot × Detonate** unifies both stages:
+**Detonate** unifies both stages:
 - **Deterministic Static Triage:** Parses diffs and file trees in milliseconds to classify pull requests into **Tier 0** (docs/CSS fast-path), **Tier 1** (application logic), or **Tier 2** (manifests, lockfiles, CI workflows, install hooks, or dynamic execution primitives).
 - **Parallel Specialist Review:** Dispatches dedicated **Security**, **Logic & Correctness**, and **Dependency & Supply-Chain** specialists over the diff, returning structured file, line, severity, and patch recommendations.
 - **Isolated Runtime Detonation:** Executes untrusted code inside ephemeral Copy-on-Write sandboxes seeded with decoy canary credentials and routed through an ECDSA MitM HTTPS sinkhole that blocks and logs unauthorized egress.

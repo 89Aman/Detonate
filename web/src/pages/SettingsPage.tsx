@@ -44,7 +44,7 @@ export function SettingsPage() {
   const [allowlistDrafts, setAllowlistDrafts] = useState<Record<string, string>>({});
 
   usePageMeta({
-    title: "Settings — PatchPilot × Detonate",
+    title: "Settings — Detonate",
     description: "Manage repository policies and encrypted BYOK LLM API keys.",
     noindex: true,
   });

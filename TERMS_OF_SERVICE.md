@@ -2,11 +2,11 @@
 
 **Effective Date:** 2026-12-29
 
-By accessing or using **PatchPilot × Detonate** (the "Service"), you agree to these Terms of Service.
+By accessing or using **Detonate** (the "Service"), you agree to these Terms of Service.
 
 ## 1. Service Description
 
-PatchPilot × Detonate provides automated static pull-request analysis and isolated runtime verification in ephemeral sandboxes to help engineering teams identify security, logic, and supply-chain risks before merging code.
+Detonate provides automated static pull-request analysis and isolated runtime verification in ephemeral sandboxes to help engineering teams identify security, logic, and supply-chain risks before merging code.
 
 ## 2. Accounts & Authorization
 
@@ -25,7 +25,7 @@ PatchPilot × Detonate provides automated static pull-request analysis and isola
 
 ## 5. Limitation of Liability
 
-To the maximum extent permitted by applicable law, the authors and contributors of PatchPilot × Detonate shall not be liable for any indirect, incidental, special, consequential, or punitive damages, or any loss of data, profits, or revenue arising from your use of the Service.
+To the maximum extent permitted by applicable law, the authors and contributors of Detonate shall not be liable for any indirect, incidental, special, consequential, or punitive damages, or any loss of data, profits, or revenue arising from your use of the Service.
 
 ## 6. Acceptable Use & Termination
 

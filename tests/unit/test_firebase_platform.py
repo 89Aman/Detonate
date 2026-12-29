@@ -558,7 +558,7 @@ def test_seo_geo_crawler_assets_and_dead_code_removed() -> None:
     assert any(loc.endswith("/terms") for loc in locs)
 
     llms_txt = (REPO_ROOT / "web" / "public" / "llms.txt").read_text(encoding="utf-8")
-    assert "PatchPilot" in llms_txt
+    assert "Detonate" in llms_txt
 
     manifest = json.loads((REPO_ROOT / "web" / "public" / "manifest.webmanifest").read_text(encoding="utf-8"))
     assert manifest["start_url"] == "/"

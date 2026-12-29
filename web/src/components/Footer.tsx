@@ -10,7 +10,7 @@ export function Footer() {
       }}
     >
       <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-4 text-xs sm:flex-row sm:items-center">
-        <span>PatchPilot × Detonate · MIT License</span>
+        <span>Detonate · MIT License</span>
         <nav aria-label="Legal and crawler links" className="flex flex-wrap items-center gap-4">
           <Link to="/privacy" className="hover:underline" style={{ color: "var(--ink-secondary)" }}>
             Privacy

@@ -54,7 +54,7 @@ export function PullRequestsPage({
   const [filter, setFilter] = useState<StatusFilter>("ALL");
 
   usePageMeta({
-    title: "Pull Requests — PatchPilot × Detonate",
+    title: "Pull Requests — Detonate",
     description:
       "Review automated pull request verdicts, secret leak detections, and exact code fixes.",
     canonicalPath: "/",

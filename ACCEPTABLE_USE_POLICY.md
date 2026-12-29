@@ -2,7 +2,7 @@
 
 **Effective Date:** 2026-12-29
 
-This Acceptable Use Policy governs the use of **PatchPilot × Detonate** across the web application, Control Plane API, and execution sandboxes.
+This Acceptable Use Policy governs the use of **Detonate** across the web application, Control Plane API, and execution sandboxes.
 
 ## Permitted Use
 

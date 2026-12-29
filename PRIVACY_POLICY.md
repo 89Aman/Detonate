@@ -2,7 +2,7 @@
 
 **Effective Date:** 2026-12-29
 
-This Privacy Policy explains how **PatchPilot × Detonate** collects, processes, and protects information when you use the web dashboard, Control Plane API, and GitHub App integration.
+This Privacy Policy explains how **Detonate** collects, processes, and protects information when you use the web dashboard, Control Plane API, and GitHub App integration.
 
 ## 1. Information We Process
 

@@ -112,8 +112,8 @@ export function RunVerdictPage() {
   }, [loadRun]);
 
   const verdictTitle = run
-    ? `#${run.pr_number || run.run_id.slice(0, 6)} ${verdictBannerInfo(run).label} — PatchPilot × Detonate`
-    : "Pull Request Verdict — PatchPilot × Detonate";
+    ? `#${run.pr_number || run.run_id.slice(0, 6)} ${verdictBannerInfo(run).label} — Detonate`
+    : "Pull Request Verdict — Detonate";
   usePageMeta({
     title: verdictTitle,
     description: run?.summary_headline || "Pull request security and runtime verification verdict.",

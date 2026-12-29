@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security updates are provided for the latest `main` branch release of PatchPilot × Detonate.
+Security updates are provided for the latest `main` branch release of Detonate.
 
 | Version | Supported |
 | :--- | :--- |
