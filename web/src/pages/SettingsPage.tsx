@@ -6,6 +6,7 @@ import {
   listInstallations,
   listRepositories,
   listVaultKeys,
+  toFriendlyError,
   updateRepositoryPolicy,
   upsertVaultKey,
   type ByokProvider,
@@ -71,7 +72,7 @@ export function SettingsPage() {
         setVaultKeys(keys);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load settings.");
+      setError(toFriendlyError(err, "Could not load your settings. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -107,7 +108,7 @@ export function SettingsPage() {
       setSelectedInstallId(created.id);
       setInstallLogin("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to connect account.");
+      setError(toFriendlyError(err, "Could not connect that account. Please try again."));
     } finally {
       setAddingInstall(false);
     }
@@ -125,7 +126,7 @@ export function SettingsPage() {
       setRepos((list) => list.map((r) => (r.id === repo.id ? updated : r)));
     } catch (err) {
       setRepos(prevRepos);
-      setError(err instanceof Error ? err.message : "Failed to update repository policy.");
+      setError(toFriendlyError(err, "Could not update repository settings. Please try again."));
     }
   };
 
@@ -158,7 +159,7 @@ export function SettingsPage() {
       setApiKeyInput("");
       setKeySavedMsg(`Saved ${saved.provider} key ending in ${saved.key_last4}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save API key.");
+      setError(toFriendlyError(err, "Could not save your key. Please check it and try again."));
     } finally {
       setSavingKey(false);
     }
@@ -171,7 +172,7 @@ export function SettingsPage() {
           Settings
         </h1>
         <p className="mt-1 text-sm" style={{ color: "var(--ink-secondary)" }}>
-          Manage repository check policies and encrypted LLM API keys.
+          Manage which repositories are checked automatically and your AI provider keys.
         </p>
       </div>
 
@@ -379,8 +380,8 @@ export function SettingsPage() {
         </div>
 
         <p className="mt-1 text-xs" style={{ color: "var(--ink-secondary)" }}>
-          Keys are encrypted on the server and write-only in the UI (only the last 4 characters are
-          shown).
+          Your keys are encrypted and never shown again after saving (only the last 4 characters are
+          visible).
         </p>
 
         <div

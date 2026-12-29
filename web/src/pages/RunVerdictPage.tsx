@@ -18,6 +18,7 @@ import {
   getRun,
   reDetonateRun,
   safeExternalUrl,
+  toFriendlyError,
   type ForensicFinding,
   type RunDetail,
   type SeverityLevel,
@@ -101,7 +102,7 @@ export function RunVerdictPage() {
       const detail = await getRun(id);
       setRun(detail);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load pull request verdict.");
+      setError(toFriendlyError(err, "Could not load this pull request verdict. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -134,7 +135,7 @@ export function RunVerdictPage() {
       const updated = await reDetonateRun(id);
       setRun(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to re-run check.");
+      setError(toFriendlyError(err, "Could not re-run this check. Please try again."));
     } finally {
       setRerunning(false);
     }
@@ -153,7 +154,7 @@ export function RunVerdictPage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to export bundle.");
+      setError(toFriendlyError(err, "Could not download the report. Please try again."));
     } finally {
       setExporting(false);
     }

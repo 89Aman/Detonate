@@ -21,49 +21,49 @@ const LEGAL_DOCS: Record<LegalDocKind, LegalDocument> = {
   privacy: {
     title: "Privacy Policy — Detonate",
     description:
-      "How Detonate collects, encrypts, retains, and protects account, repository, BYOK key, and telemetry data.",
+      "How Detonate collects, encrypts, retains, and protects account, repository, key, and check data.",
     canonicalPath: "/privacy",
     updatedAt: "2026-12-29",
     sections: [
       {
         heading: "1. Information We Process",
-        body: "We process Firebase Authentication identity details (UID, display name, email, GitHub login), connected repository and pull request metadata, AES-256-GCM encrypted BYOK LLM credentials (with only last-4 characters visible), and verification telemetry.",
+        body: "We process your sign-in details (name, email, and GitHub username), connected repository and pull request details, encrypted AI provider keys (showing only the last 4 characters), and pull request check results.",
       },
       {
         heading: "2. Infrastructure & Isolation",
-        body: "Authentication, database sync, forensic bundle storage, and hosting run on Firebase. Plaintext BYOK keys are decrypted strictly in Control Plane memory and never enter execution sandboxes.",
+        body: "Your saved keys are encrypted at rest and decrypted only in our secure server memory during checks. Untrusted pull request code never has access to your real keys or credentials.",
       },
       {
         heading: "3. Retention & Deletion",
-        body: "Raw sandbox telemetry and forensic bundles auto-expire after 30 days. You can rotate or remove BYOK keys anytime in Settings or delete your installation to cascade-remove associated records.",
+        body: "Detailed check logs and exported reports automatically expire after 30 days. You can rotate or remove your keys anytime in Settings, or disconnect your installation to remove associated records.",
       },
     ],
   },
   terms: {
     title: "Terms of Service — Detonate",
     description:
-      "Terms governing the use of Detonate pull request verification, BYOK keys, and automated merge verdicts.",
+      "Terms governing the use of Detonate pull request checks, your own AI keys, and automated merge verdicts.",
     canonicalPath: "/terms",
     updatedAt: "2026-12-29",
     sections: [
       {
         heading: "1. Authorized Repositories",
-        body: "You may connect and analyze only repositories that you own or are explicitly authorized to administer.",
+        body: "You may connect and check only repositories that you own or are explicitly authorized to administer.",
       },
       {
-        heading: "2. Bring Your Own Key (BYOK)",
-        body: "You remain responsible for your LLM provider terms, quotas, and billing when supplying Gemini, OpenRouter, OpenAI, or Anthropic API keys.",
+        heading: "2. Your AI Provider Keys",
+        body: "You remain responsible for your AI provider terms, usage limits, and billing when supplying Gemini, OpenRouter, OpenAI, or Anthropic keys.",
       },
       {
         heading: "3. Automated Verdicts & Warranty Disclaimer",
-        body: "Verdicts and suggested patches are decision-support signals provided on an 'as is' basis without warranty. Maintainers remain responsible for final merge decisions.",
+        body: "Verdicts and suggested fixes are decision-support signals provided on an 'as is' basis without warranty. Maintainers remain responsible for final merge decisions.",
       },
     ],
   },
   "acceptable-use": {
     title: "Acceptable Use Policy — Detonate",
     description:
-      "Permitted uses and prohibited activities across Detonate sandboxes, APIs, and web dashboard.",
+      "Permitted uses and prohibited activities across Detonate checks and the web dashboard.",
     canonicalPath: "/acceptable-use",
     updatedAt: "2026-12-29",
     sections: [
@@ -73,24 +73,24 @@ const LEGAL_DOCS: Record<LegalDocKind, LegalDocument> = {
       },
       {
         heading: "2. Prohibited Activities",
-        body: "Do not attempt sandbox escapes, probe cloud metadata endpoints, distribute malware, scan unauthorized third-party repositories, or abuse compute quotas.",
+        body: "Do not attempt to break out of isolated check environments, probe internal networks, distribute malware, scan unauthorized repositories, or abuse compute limits.",
       },
     ],
   },
   security: {
     title: "Security Policy — Detonate",
     description:
-      "Security architecture, BYOK AES-256-GCM envelope encryption, zero-trust egress sinkhole, and vulnerability reporting.",
+      "Security isolation, key encryption, blocked outbound requests, and vulnerability reporting.",
     canonicalPath: "/security",
     updatedAt: "2026-12-29",
     sections: [
       {
-        heading: "1. Zero-Trust Isolation",
-        body: "Execution sandboxes receive only decoy canary secrets and route outbound traffic through an isolated sinkhole that drops real external exfiltration and blocks private/metadata IP ranges.",
+        heading: "1. Isolated Checks",
+        body: "Pull request checks run in isolated environments with decoy credentials only. Outbound network requests to unknown servers are blocked and recorded.",
       },
       {
-        heading: "2. Firestore & Vault Protection",
-        body: "Client access uses default-deny Firestore Security Rules. Encrypted BYOK keys, idempotency records, and system state are locked exclusively to the Control Plane Admin SDK.",
+        heading: "2. Strict Data Protection",
+        body: "Your encrypted keys and internal verification records are strictly blocked from browser access and accessible only to authorized server processes.",
       },
       {
         heading: "3. Reporting Vulnerabilities",

@@ -8,6 +8,7 @@ import {
   listRuns,
   normalizeRunSummary,
   replayDemoFixture,
+  toFriendlyError,
   type AnalyzeRunRequest,
   type DemoFixtureName,
   type RunSummary,
@@ -43,7 +44,7 @@ export function App() {
       setRuns(items);
       setRunsError(null);
     } catch (err) {
-      setRunsError(err instanceof Error ? err.message : "Failed to load runs");
+      setRunsError(toFriendlyError(err, "Could not load pull requests. Check your connection and try again."));
     } finally {
       setLoadingRuns(false);
     }
@@ -76,7 +77,7 @@ export function App() {
         setDemoModalOpen(false);
         navigate(`/runs/${encodeURIComponent(created.run_id)}`);
       } catch (err) {
-        setDemoError(err instanceof Error ? err.message : "Failed to run demo scenario.");
+        setDemoError(toFriendlyError(err, "Could not run the demo check. Please try again."));
       } finally {
         setSubmittingDemo(false);
         setActiveFixture(null);
@@ -99,7 +100,7 @@ export function App() {
         setDemoModalOpen(false);
         navigate(`/runs/${encodeURIComponent(created.run_id)}`);
       } catch (err) {
-        setDemoError(err instanceof Error ? err.message : "Failed to check pull request.");
+        setDemoError(toFriendlyError(err, "Could not check this pull request. Please try again."));
       } finally {
         setSubmittingDemo(false);
       }

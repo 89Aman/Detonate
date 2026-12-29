@@ -616,6 +616,31 @@ export function normalizeRunDetail(raw: unknown): RunDetail {
   };
 }
 
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+function friendlyHttpMessage(status: number): string {
+  if (status === 401) return "Please sign in again to continue.";
+  if (status === 403) return "You do not have permission to perform this action.";
+  if (status === 404) return "We could not find what you requested.";
+  if (status === 429) return "Too many requests right now. Please wait a moment and try again.";
+  if (status >= 500) return "Something went wrong on our side. Please try again.";
+  return "Unable to complete your request. Please try again.";
+}
+
+export function toFriendlyError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    return err.message;
+  }
+  return fallback;
+}
+
 async function fetchJson(path: string, init?: RequestInit): Promise<unknown> {
   const token = await getCurrentIdToken();
   const response = await fetch(apiUrl(path), {
@@ -628,18 +653,7 @@ async function fetchJson(path: string, init?: RequestInit): Promise<unknown> {
   });
 
   if (!response.ok) {
-    let message = `HTTP ${response.status} ${response.statusText}`;
-    try {
-      const body = asRecord(await response.json());
-      if (typeof body.detail === "string") {
-        message = body.detail;
-      } else if (typeof body.message === "string") {
-        message = body.message;
-      }
-    } catch {
-      // keep default HTTP status message
-    }
-    throw new Error(message);
+    throw new ApiError(response.status, friendlyHttpMessage(response.status));
   }
 
   return response.json();
