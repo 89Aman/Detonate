@@ -93,6 +93,12 @@ export function friendlyAuthError(err: unknown): string {
     if (code === "auth/too-many-requests") {
       return "Too many sign-in attempts. Please wait a moment and try again.";
     }
+    if (code === "auth/unauthorized-domain") {
+      return "This domain is not authorized for Firebase sign-in. Add it in Firebase Console -> Authentication -> Settings -> Authorized domains.";
+    }
+    if (code === "auth/operation-not-allowed") {
+      return "This sign-in provider is disabled in Firebase Authentication.";
+    }
   }
   return "Could not complete sign-in. Please try again.";
 }
@@ -117,10 +123,16 @@ export function onAuthChange(callback: (user: AuthUser | null) => void): () => v
   });
 }
 
+let authPopupInFlight = false;
+
 export async function signInWithGithub(): Promise<AuthUser | null> {
   if (!isFirebaseConfigured || !auth) {
     return DEMO_USER;
   }
+  if (authPopupInFlight) {
+    return null;
+  }
+  authPopupInFlight = true;
   const provider = new GithubAuthProvider();
   provider.addScope("read:user");
   try {
@@ -136,6 +148,8 @@ export async function signInWithGithub(): Promise<AuthUser | null> {
       return null;
     }
     throw err;
+  } finally {
+    authPopupInFlight = false;
   }
 }
 
@@ -143,6 +157,10 @@ export async function signInWithGoogle(): Promise<AuthUser | null> {
   if (!isFirebaseConfigured || !auth) {
     return DEMO_USER;
   }
+  if (authPopupInFlight) {
+    return null;
+  }
+  authPopupInFlight = true;
   const provider = new GoogleAuthProvider();
   try {
     const cred = await signInWithPopup(auth, provider);
@@ -157,6 +175,8 @@ export async function signInWithGoogle(): Promise<AuthUser | null> {
       return null;
     }
     throw err;
+  } finally {
+    authPopupInFlight = false;
   }
 }
 

@@ -5,7 +5,7 @@ import { createInstallation, toFriendlyError } from "../lib/api";
 import { usePageMeta } from "../lib/seo";
 
 const GITHUB_APP_SLUG =
-  (import.meta.env.VITE_GITHUB_APP_SLUG as string | undefined)?.trim() || "detonate";
+  (import.meta.env.VITE_GITHUB_APP_SLUG as string | undefined)?.trim() || "detonatepilot";
 
 export function OnboardingPage() {
   const navigate = useNavigate();
