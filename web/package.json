@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@sentry/react": "^11.30.0",
     "@types/three": "^0.188.0",
     "firebase": "^13.5.1",
     "lucide-react": "^0.460.0",
@@ -18,6 +19,7 @@
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@sentry/vite-plugin": "^11.30.0",
     "@tailwindcss/vite": "^4.0.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",

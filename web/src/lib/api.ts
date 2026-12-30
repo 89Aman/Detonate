@@ -722,9 +722,10 @@ export async function listInstallations(): Promise<InstallationItem[]> {
       : [];
   return arr.map((item) => {
     const r = asRecord(item);
+    const id = asString(r.id) || asString(r.installation_id);
     return {
-      id: asString(r.id),
-      github_install_id: asNumber(r.github_install_id),
+      id,
+      github_install_id: asNumber(r.github_install_id, Number(id) || 0),
       account_login: asString(r.account_login, "default"),
       account_type: asString(r.account_type, "User"),
       is_active: asBool(r.is_active, true),
@@ -738,14 +739,19 @@ export async function createInstallation(payload: {
   account_login: string;
   account_type?: "User" | "Organization";
 }): Promise<InstallationItem> {
+  const requestBody = {
+    installation_id: String(payload.github_install_id),
+    account_login: payload.account_login.trim(),
+  };
   const raw = asRecord(
     await fetchJson("/api/v1/installations", {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify(requestBody),
     }),
   );
+  const id = asString(raw.id) || asString(raw.installation_id);
   return {
-    id: asString(raw.id),
+    id,
     github_install_id: asNumber(raw.github_install_id, payload.github_install_id),
     account_login: asString(raw.account_login, payload.account_login),
     account_type: asString(raw.account_type, payload.account_type ?? "User"),
@@ -785,10 +791,15 @@ export async function upsertVaultKey(
     verify?: boolean;
   },
 ): Promise<VaultKeyItem> {
+  const requestBody = {
+    provider: payload.provider,
+    api_key: payload.api_key,
+    validate_key: Boolean(payload.verify),
+  };
   const raw = asRecord(
     await fetchJson(`/api/v1/installations/${encodeURIComponent(installationId)}/vault`, {
       method: "PUT",
-      body: JSON.stringify(payload),
+      body: JSON.stringify(requestBody),
     }),
   );
   return {
@@ -814,7 +825,7 @@ export async function listRepositories(): Promise<RepositoryItem[]> {
   return arr.map((item) => {
     const r = asRecord(item);
     return {
-      id: asString(r.id),
+      id: asString(r.id) || asString(r.repo_id),
       installation_id: asString(r.installation_id),
       github_repo_id: asNumber(r.github_repo_id),
       full_name: asString(r.full_name, "unknown/repo"),
@@ -841,7 +852,7 @@ export async function updateRepositoryPolicy(
     }),
   );
   return {
-    id: asString(raw.id, repoId),
+    id: asString(raw.id) || asString(raw.repo_id) || repoId,
     installation_id: asString(raw.installation_id),
     github_repo_id: asNumber(raw.github_repo_id),
     full_name: asString(raw.full_name, "unknown/repo"),

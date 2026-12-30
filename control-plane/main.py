@@ -23,6 +23,7 @@ from control_plane.config import Settings, get_settings
 from control_plane.db import Database
 from control_plane.logging import configure_logging, get_logger, set_correlation_id
 from control_plane.orchestrator import ForensicOrchestrator
+from control_plane.sentry_setup import init_sentry
 from control_plane.schemas.triage import PrContext, PrFilePatch
 from control_plane.storage.base import StoreProtocol
 from control_plane.storage.firestore_store import FirestoreStore
@@ -291,6 +292,7 @@ def create_app(
     """Create and configure the DetonatePilot FastAPI application."""
     cfg = settings or get_settings()
     configure_logging(cfg.log_level)
+    init_sentry(cfg)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:

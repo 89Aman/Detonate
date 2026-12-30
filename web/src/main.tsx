@@ -1,9 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
+import { initSentry } from "./lib/sentry";
 import "./styles/tokens.css";
 import "./index.css";
 import { App } from "./App";
+
+initSentry();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

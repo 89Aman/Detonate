@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
+import { Sentry } from "../lib/sentry";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -16,8 +17,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return { hasError: true };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // Intentionally suppressed from UI to keep error handling secure and user-friendly
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    Sentry.captureException(error, {
+      extra: { componentStack: info.componentStack },
+    });
   }
 
   render() {

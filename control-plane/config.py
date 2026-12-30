@@ -148,6 +148,11 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # Sentry observability (optional; leave empty to disable)
+    sentry_dsn: str = ""
+    sentry_environment: str = ""
+    sentry_traces_sample_rate: float | None = None
+
     @property
     def is_dev_or_test(self) -> bool:
         return self.app_env in ("development", "test")
