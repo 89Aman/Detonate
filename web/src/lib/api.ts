@@ -20,7 +20,16 @@ export type RunStatus =
   | "failed"
   | "timed_out";
 
-export type ByokProvider = "gemini" | "openrouter" | "openai" | "anthropic";
+export type ByokProvider = "gemini" | "openrouter" | "openai" | "anthropic" | "groq" | "grok";
+
+export interface VaultDetectResult {
+  detected: boolean;
+  provider: ByokProvider | null;
+  valid: boolean;
+  recommended_model: string;
+  available_models: string[];
+  detail: string;
+}
 
 export interface HealthStatus {
   status: string;
@@ -780,6 +789,51 @@ export async function listVaultKeys(installationId: string): Promise<VaultKeyIte
       updated_at: asString(r.updated_at, new Date().toISOString()),
     };
   });
+}
+
+export function detectProviderFromKey(rawKey: string): ByokProvider | null {
+  const cleaned = rawKey.trim();
+  if (!cleaned) return null;
+  if (cleaned.startsWith("sk-or-")) return "openrouter";
+  if (cleaned.startsWith("xai-")) return "grok";
+  if (cleaned.startsWith("gsk_")) return "groq";
+  if (cleaned.startsWith("AIza")) return "gemini";
+  if (cleaned.startsWith("sk-ant-")) return "anthropic";
+  if (cleaned.startsWith("sk-proj-") || cleaned.startsWith("sk-")) return "openai";
+  return null;
+}
+
+export async function detectVaultKey(
+  apiKey: string,
+  providerHint?: ByokProvider,
+): Promise<VaultDetectResult> {
+  const raw = asRecord(
+    await fetchJson("/api/v1/vault/detect", {
+      method: "POST",
+      body: JSON.stringify({
+        api_key: apiKey,
+        ...(providerHint ? { provider_hint: providerHint } : {}),
+      }),
+    }),
+  );
+  const providerRaw = asString(raw.provider);
+  const provider =
+    providerRaw === "gemini" ||
+    providerRaw === "openrouter" ||
+    providerRaw === "openai" ||
+    providerRaw === "anthropic" ||
+    providerRaw === "groq" ||
+    providerRaw === "grok"
+      ? providerRaw
+      : null;
+  return {
+    detected: asBool(raw.detected, provider !== null),
+    provider,
+    valid: asBool(raw.valid, false),
+    recommended_model: asString(raw.recommended_model),
+    available_models: asStringArray(raw.available_models),
+    detail: asString(raw.detail),
+  };
 }
 
 export async function upsertVaultKey(

@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, KeyRound, Plus, Shield } from "lucide-react";
 import { usePageMeta } from "../lib/seo";
 import {
   createInstallation,
+  detectProviderFromKey,
+  detectVaultKey,
   listInstallations,
   listRepositories,
   listVaultKeys,
@@ -16,8 +18,10 @@ import {
 } from "../lib/api";
 
 const PROVIDERS: { id: ByokProvider; label: string; defaultModel: string }[] = [
-  { id: "gemini", label: "Google Gemini", defaultModel: "gemini-2.5-flash" },
   { id: "openrouter", label: "OpenRouter", defaultModel: "anthropic/claude-3.5-sonnet" },
+  { id: "grok", label: "xAI Grok", defaultModel: "grok-2-latest" },
+  { id: "groq", label: "Groq", defaultModel: "llama-3.3-70b-versatile" },
+  { id: "gemini", label: "Google Gemini", defaultModel: "gemini-2.5-flash" },
   { id: "openai", label: "OpenAI", defaultModel: "gpt-4o-mini" },
   { id: "anthropic", label: "Anthropic", defaultModel: "claude-3-5-sonnet-latest" },
 ];
@@ -38,8 +42,12 @@ export function SettingsPage() {
   const [provider, setProvider] = useState<ByokProvider>("gemini");
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [defaultModelInput, setDefaultModelInput] = useState("gemini-2.5-flash");
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [detectingKey, setDetectingKey] = useState(false);
+  const [detectedBadge, setDetectedBadge] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState(false);
   const [keySavedMsg, setKeySavedMsg] = useState<string | null>(null);
+  const detectSeqRef = useRef(0);
 
   // Egress allowlist draft map
   const [allowlistDrafts, setAllowlistDrafts] = useState<Record<string, string>>({});
@@ -139,6 +147,76 @@ export function SettingsPage() {
     await handleToggleRepo(repo, { egress_allowlist: domains });
   };
 
+  const handleApiKeyChange = (rawValue: string) => {
+    setApiKeyInput(rawValue);
+    setKeySavedMsg(null);
+    const trimmed = rawValue.trim();
+    if (!trimmed) {
+      detectSeqRef.current += 1;
+      setDetectingKey(false);
+      setDetectedBadge(null);
+      setAvailableModels([]);
+      return;
+    }
+
+    const prefixProvider = detectProviderFromKey(trimmed);
+    if (prefixProvider) {
+      setProvider(prefixProvider);
+      const found = PROVIDERS.find((p) => p.id === prefixProvider);
+      if (found) {
+        setDefaultModelInput(found.defaultModel);
+      }
+      setDetectedBadge(`Detected ${found?.label ?? prefixProvider}`);
+    } else {
+      setDetectedBadge(null);
+    }
+  };
+
+  useEffect(() => {
+    const trimmed = apiKeyInput.trim();
+    if (trimmed.length < 16) {
+      setDetectingKey(false);
+      return;
+    }
+
+    const reqId = ++detectSeqRef.current;
+    const hint = detectProviderFromKey(trimmed) ?? undefined;
+    const timer = window.setTimeout(() => {
+      setDetectingKey(true);
+      void detectVaultKey(trimmed, hint)
+        .then((res) => {
+          if (detectSeqRef.current !== reqId) return;
+          if (res.provider) {
+            setProvider(res.provider);
+            const found = PROVIDERS.find((p) => p.id === res.provider);
+            if (res.available_models.length > 0) {
+              setAvailableModels(res.available_models);
+            }
+            if (res.recommended_model) {
+              setDefaultModelInput(res.recommended_model);
+            } else if (found) {
+              setDefaultModelInput(found.defaultModel);
+            }
+            setDetectedBadge(
+              res.valid
+                ? `Detected ${found?.label ?? res.provider} · Verified`
+                : `Detected ${found?.label ?? res.provider}`,
+            );
+          }
+        })
+        .catch(() => {
+          // Silently fall back to instant client-side prefix detection
+        })
+        .finally(() => {
+          if (detectSeqRef.current === reqId) {
+            setDetectingKey(false);
+          }
+        });
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [apiKeyInput]);
+
   const handleSaveKey = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedInstallId || !apiKeyInput.trim()) return;
@@ -157,6 +235,8 @@ export function SettingsPage() {
         return [...filtered, saved];
       });
       setApiKeyInput("");
+      setDetectedBadge(null);
+      setAvailableModels([]);
       setKeySavedMsg(`Saved ${saved.provider} key ending in ${saved.key_last4}.`);
     } catch (err) {
       setError(toFriendlyError(err, "Could not save your key. Please check it and try again."));
@@ -468,8 +548,8 @@ export function SettingsPage() {
                 id="byok-key"
                 type="password"
                 value={apiKeyInput}
-                onChange={(e) => setApiKeyInput(e.target.value)}
-                placeholder="Paste API key..."
+                onChange={(e) => handleApiKeyChange(e.target.value)}
+                placeholder="Paste any API key (auto-detects)..."
                 autoComplete="off"
                 className="h-11 w-full rounded-[var(--radius-sm)] border px-3 font-mono text-xs"
                 style={{
@@ -478,6 +558,11 @@ export function SettingsPage() {
                   color: "var(--ink-primary)",
                 }}
               />
+              {(detectingKey || detectedBadge) && (
+                <p className="mt-1 text-[11px]" style={{ color: "var(--ink-secondary)" }}>
+                  {detectingKey ? "Detecting provider & models..." : detectedBadge}
+                </p>
+              )}
             </div>
 
             <div>
@@ -486,11 +571,12 @@ export function SettingsPage() {
                 className="mb-1 block text-xs font-medium"
                 style={{ color: "var(--ink-secondary)" }}
               >
-                Model
+                Model{availableModels.length > 0 ? ` (${availableModels.length} available)` : ""}
               </label>
               <input
                 id="byok-model"
                 type="text"
+                list="byok-model-options"
                 value={defaultModelInput}
                 onChange={(e) => setDefaultModelInput(e.target.value)}
                 className="h-11 w-full rounded-[var(--radius-sm)] border px-3 font-mono text-xs"
@@ -500,6 +586,11 @@ export function SettingsPage() {
                   color: "var(--ink-primary)",
                 }}
               />
+              <datalist id="byok-model-options">
+                {availableModels.map((modelId) => (
+                  <option key={modelId} value={modelId} />
+                ))}
+              </datalist>
             </div>
 
             <div className="flex items-end">

@@ -40,6 +40,16 @@ class VaultKeyPutRequest(BaseModel):
     provider: str
     api_key: str = Field(min_length=1)
     validate_key: bool = False
+    default_model: str | None = None
+
+
+class VaultDetectRequest(BaseModel):
+    """Auto-detect an LLM provider and discover available models for an API key."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(min_length=1)
+    provider_hint: str | None = None
 
 
 class RepoPolicyPatchRequest(BaseModel):
@@ -115,6 +125,21 @@ async def create_or_update_installation(
         owner_uid=user.uid,
         account_login=payload.account_login.strip() or (user.github_login or user.uid),
         member_uids=members,
+    )
+
+
+@router.post("/vault/detect")
+async def detect_vault_key_provider(
+    request: Request,
+    payload: VaultDetectRequest,
+    user: CurrentUser,
+) -> dict[str, Any]:
+    """Auto-detect the provider and available models for a pasted BYOK API key."""
+    _ = user
+    vault = _get_vault_service(request)
+    return await vault.detect_and_list_models(
+        payload.api_key,
+        provider_hint=payload.provider_hint,
     )
 
 
