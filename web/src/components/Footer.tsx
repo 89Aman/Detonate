@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 export function Footer() {
   return (
     <footer
-      className="mt-16 border-t px-4 py-6 sm:px-6"
+      className="mt-auto border-t px-4 py-6 sm:px-6"
       style={{
         borderColor: "var(--border-hairline)",
         color: "var(--ink-muted)",

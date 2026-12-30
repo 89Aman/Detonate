@@ -141,7 +141,7 @@ export function App() {
   return (
     <ErrorBoundary>
       <div
-        className="min-h-screen"
+        className="flex min-h-screen flex-col"
         style={{
           backgroundColor: "var(--surface-canvas)",
           color: "var(--ink-primary)",
@@ -155,7 +155,8 @@ export function App() {
           }}
         />
 
-        <Routes>
+        <div className="flex-1 pb-12">
+          <Routes>
           <Route path="/" element={<LandingPage user={user} />} />
           <Route path="/login" element={<LoginPage user={user} />} />
           <Route
@@ -208,7 +209,8 @@ export function App() {
           <Route path="/security" element={<LegalPage kind="security" />} />
           <Route path="/error" element={<ErrorPage />} />
           <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+          </Routes>
+        </div>
 
         <Footer />
 
