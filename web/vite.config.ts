@@ -13,7 +13,7 @@ export default defineConfig({
       ? [
           sentryVitePlugin({
             org: "novetra-labs",
-            project: "detonate-frontend",
+            project: "detonate",
             authToken: sentryAuthToken,
             sourcemaps: {
               filesToDeleteAfterUpload: ["./dist/**/*.map"],

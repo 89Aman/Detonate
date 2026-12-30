@@ -37,6 +37,7 @@ export function initSentry(): void {
     replaysOnErrorSampleRate: 1.0,
   });
 
+  Sentry.setTag("service", "frontend");
   sentryInitialized = true;
 }
 

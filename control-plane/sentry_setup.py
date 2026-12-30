@@ -38,5 +38,6 @@ def init_sentry(cfg: Settings) -> bool:
             FastApiIntegration(),
         ],
     )
+    sentry_sdk.set_tag("service", "backend")
     _initialized_dsn = dsn
     return True
