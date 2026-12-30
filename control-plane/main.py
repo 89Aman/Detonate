@@ -323,6 +323,8 @@ def create_app(
                     telemetry: Any,
                     policy: Any,
                     verdict: Any,
+                    *,
+                    installation_id: int | None = None,
                 ) -> dict[str, Any]:
                     return await gh_client.publish_forensic_report(
                         repo=pr.repo,
@@ -331,6 +333,7 @@ def create_app(
                         verdict=verdict,
                         telemetry=telemetry,
                         policy=policy,
+                        installation_id=installation_id,
                     )
 
                 github_publisher = _publish_to_github

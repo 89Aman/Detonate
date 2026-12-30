@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import inspect
 import json
 import time
 import uuid
@@ -156,6 +157,7 @@ class ForensicOrchestrator:
         correlation_id: str = "",
         publish_to_github: bool = False,
         delivery_id: str | None = None,
+        installation_id: int | None = None,
     ) -> RunDetail:
         """Execute the full 3-stage forensic pipeline and persist all artifacts."""
         rid = run_id or f"run-{uuid.uuid4().hex[:12]}"
@@ -518,7 +520,22 @@ class ForensicOrchestrator:
             # ------------------------------------------------------------------
             if publish_to_github and self.github_publisher is not None:
                 try:
-                    pub_result = await self.github_publisher(pr, triage, telemetry, policy, verdict)
+                    sig = inspect.signature(self.github_publisher)
+                    params = sig.parameters
+                    accepts_install = "installation_id" in params or any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+                    )
+                    if accepts_install:
+                        pub_result = await self.github_publisher(
+                            pr,
+                            triage,
+                            telemetry,
+                            policy,
+                            verdict,
+                            installation_id=installation_id,
+                        )
+                    else:
+                        pub_result = await self.github_publisher(pr, triage, telemetry, policy, verdict)
                     if isinstance(pub_result, dict):
                         updates: dict[str, Any] = {}
                         if pub_result.get("check_run_id"):

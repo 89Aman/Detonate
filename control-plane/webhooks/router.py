@@ -138,7 +138,8 @@ async def _dispatch_to_orchestrator(
     installation_id: int | None,
     correlation_id: str,
     delivery_id: str | None,
-    db: Database | None,
+    db: Any,
+    github_client: Any = None,
 ) -> None:
     """Invoke the control-plane orchestrator cleanly for a webhook-triggered PR run."""
     set_correlation_id(correlation_id)
@@ -149,6 +150,27 @@ async def _dispatch_to_orchestrator(
         head_sha=pr_context.head_sha,
         stage="webhook_dispatch",
     )
+
+    if github_client is not None and not pr_context.raw_diff and not pr_context.files:
+        try:
+            raw_diff = await github_client.fetch_pr_diff(
+                pr_context.repo,
+                pr_context.pr_number,
+                installation_id=installation_id,
+            )
+            files = await github_client.fetch_pr_files(
+                pr_context.repo,
+                pr_context.pr_number,
+                installation_id=installation_id,
+            )
+            pr_context = pr_context.model_copy(update={"raw_diff": raw_diff, "files": files})
+        except Exception as exc:
+            logger.warning(
+                "Could not fetch PR diff/files from GitHub for %s#%s: %s",
+                pr_context.repo,
+                pr_context.pr_number,
+                exc,
+            )
 
     candidate_names = (
         "handle_webhook_pr",
@@ -216,9 +238,11 @@ def _resolve_settings(request: Request) -> Settings:
     return get_settings()
 
 
-def _resolve_db(request: Request) -> Database | None:
+def _resolve_db(request: Request) -> Any:
     db = getattr(request.app.state, "db", None)
-    return db if isinstance(db, Database) else None
+    if db is not None and hasattr(db, "get_idempotency_record"):
+        return db
+    return None
 
 
 @router.post("/webhooks/github")
@@ -405,6 +429,7 @@ async def github_webhook(
             correlation_id=correlation_id,
             delivery_id=delivery_id or None,
             db=db,
+            github_client=getattr(request.app.state, "github_client", None),
         )
     else:
         logger.warning(

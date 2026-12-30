@@ -28,7 +28,19 @@ from control_plane.backends.base import BackendQuarantinedError
 from control_plane.schemas import DetonationTelemetry, TriagePlan
 
 _DEFAULT_REPO_ROOT = Path(__file__).resolve().parents[2]
-_DEFAULT_HARNESS = _DEFAULT_REPO_ROOT / "execution-plane" / "runner" / "harness.py"
+
+
+def _resolve_default_harness() -> Path:
+    hyphen_path = _DEFAULT_REPO_ROOT / "execution-plane" / "runner" / "harness.py"
+    if hyphen_path.exists():
+        return hyphen_path
+    underscore_path = _DEFAULT_REPO_ROOT / "execution_plane" / "runner" / "harness.py"
+    if underscore_path.exists():
+        return underscore_path
+    return hyphen_path
+
+
+_DEFAULT_HARNESS = _resolve_default_harness()
 _SKIP_COPY_DIRS = shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache", ".venv", "node_modules")
 
 
