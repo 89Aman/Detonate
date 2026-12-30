@@ -16,8 +16,11 @@ __pycache__/
 *.db-*
 *.sqlite*
 data/
-web/node_modules/
-web/dist/
+web/
+fly.io-build/
+.sprite
+.impeccable/
+.vscode/
 tests/
 docs/
 benchmarks/

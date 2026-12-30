@@ -142,6 +142,8 @@ class Settings(BaseSettings):
 
     fly_api_token: str = ""
     sprite_chamber_name: str = "chamber-detonate"
+    sprite_pristine_checkpoint_id: str = "v5"
+    sprite_sentinel_sha256: str = ""
     sprites_api_base: str = "https://api.sprites.dev"
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

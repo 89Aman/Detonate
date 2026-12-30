@@ -5,8 +5,8 @@ resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version >= '3.15' and platform_python_implementation == 'PyPy'",
     "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy'",
-    "python_full_version < '3.14' and platform_python_implementation != 'PyPy'",
     "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy'",
+    "python_full_version < '3.14' and platform_python_implementation != 'PyPy'",
     "python_full_version < '3.14' and platform_python_implementation == 'PyPy'",
 ]
 
@@ -362,6 +362,15 @@ wheels = [
 ]
 
 [[package]]
+name = "client-signals"
+version = "0.5.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f1/c2/39d3a5aee89961a77a1af668ac89b2e91feebfcdf4d140858f1a6803ee1a/client_signals-0.5.0.tar.gz", hash = "sha256:d8a41242162d858959780757f5c22ecb77d668156bfe7ec0e0716d995e81e6db", size = 3863, upload-time = "2026-10-26T09:50:39.465Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/17/45/ea24e401723aa592701734bfdf005a6c0cb3b58b77e5d7ed7003b611a7f6/client_signals-0.5.0-py3-none-any.whl", hash = "sha256:bd04dcf9aaeb44af11cc83cef79e80353abc88c9fa2af81d7d07291ec9605e29", size = 4348, upload-time = "2026-10-26T09:50:38.159Z" },
+]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -455,6 +464,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyjwt", extra = ["crypto"] },
+    { name = "sprites-py" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -476,6 +486,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.9.0" },
     { name = "pydantic-settings", specifier = ">=2.6.0" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.9.0" },
+    { name = "sprites-py", specifier = ">=0.9.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32.0" },
 ]
 
@@ -1542,6 +1553,20 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/4a/3c/dd60b73985aa3fbbb6f65f12eb733ed84b27107f8fd0a4af31e2e480084e/ruff-0.17.7-py3-none-win32.whl", hash = "sha256:d2527c1c60390bea5673730609244654bec120c9360071ea1b1669b95302f884", size = 10071245, upload-time = "2026-12-10T16:23:49.226Z" },
     { url = "https://files.pythonhosted.org/packages/bf/cf/b7bba7a55c40b09c01cff8fe0da5ba57a60b6033274f5c667ad29214d009/ruff-0.17.7-py3-none-win_amd64.whl", hash = "sha256:ce9915aa189ff1155a9c63b3fd65127735e7b1c7029cea164fed28e26088df3a", size = 10498656, upload-time = "2026-12-10T16:23:51.684Z" },
     { url = "https://files.pythonhosted.org/packages/9c/64/e14116aa82a3e2e5feb818f4f7d5cacc368b27b853726528218934ce5c51/ruff-0.17.7-py3-none-win_arm64.whl", hash = "sha256:cc801abca6532236c7786cb54197dad6b173157af6e4da5b48706e25e2693b9d", size = 9991573, upload-time = "2026-12-10T16:23:54.246Z" },
+]
+
+[[package]]
+name = "sprites-py"
+version = "0.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "client-signals" },
+    { name = "httpx" },
+    { name = "websockets" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/09/27/eb9b64ad644144d4c61ff824c332b53035da6564d8a5b842d4f0758a29a5/sprites_py-0.9.0.tar.gz", hash = "sha256:73e712d5bf5e167bf4d4554c7edaa486bbdb0542d87aa1c8d2ddf9d3c6114262", size = 90151, upload-time = "2026-12-12T21:27:39.586Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f8/30/569668512fcb79eb6860c7e7d55fc1bf9bd952f9df7938c59561e1212d66/sprites_py-0.9.0-py3-none-any.whl", hash = "sha256:7c55e17d897525e768455278a6cb1e633243e27ed8f56b6ff5fdcc3ca5fd079c", size = 74483, upload-time = "2026-12-12T21:27:38.161Z" },
 ]
 
 [[package]]

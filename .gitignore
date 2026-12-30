@@ -27,6 +27,7 @@ build/
 .claude/
 .agents/
 .vscode/
+.sprite
 
 # Frontend / Node
 node_modules/

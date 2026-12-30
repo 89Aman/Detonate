@@ -132,10 +132,11 @@ class MultiProviderLlmClient:
         for idx, provider in enumerate(providers):
             is_primary = idx == 0
             api_key = self._provider_api_key(settings, provider, is_primary)
-            if provider != "ollama" and not api_key:
+            base_url = settings.llm_base_url if is_primary else ""
+            is_sprites_gateway = base_url.strip().startswith("https://api.sprites.dev/v1/gateway/")
+            if provider != "ollama" and not api_key and not is_sprites_gateway:
                 continue
 
-            base_url = settings.llm_base_url if is_primary else ""
             try:
                 endpoint = resolve_provider_endpoint(
                     provider, base_url=base_url, allow_local=settings.is_dev_or_test
